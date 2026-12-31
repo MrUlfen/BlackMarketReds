@@ -1,0 +1,12 @@
+{
+  "manifest": [
+    {
+      "key": "assets/content/items/barter/redvaluables_mod/item_red_abyssal_gem.bundle",
+      "dependencyKeys": [
+        "assets/commonassets/physics/physicsmaterials.bundle",
+        "cubemaps",
+        "shaders"
+      ]
+    }
+  ]
+}

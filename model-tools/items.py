@@ -1,0 +1,631 @@
+from kit import *
+# ---------- materials: return colour, gloss, specular
+def metal(base,dark=.75,f=.8,gl=.55,sp=.7,scr=.06):
+    base=np.array(base)
+    def m(c):
+        P=c['P'];n=noise(P,f);s=noise(P*[1,9,1],2.5,2);k=(dark+(1-dark)*2*n)*(1+scr*(s-.5)*4);k=k*(.72+.28*step(c['ao'],.25,.8));return base*k[:,None],gl*(.8+.4*n),sp*(.85+.3*n)
+    return m
+GOLD=metal((.80,.57,.13));OLDG=metal((.68,.47,.13),.6,1.2,.45,.6);SILV=metal((.66,.68,.71));PLAT=metal((.74,.75,.77),.85,.5,.6,.8);STEEL=metal((.42,.44,.47),.7,1.,.5,.6);DARK=metal((.10,.105,.12),.8,1.,.5,.45);BRASS=metal((.62,.45,.18),.6,1.,.45,.55);BLACK=metal((.05,.05,.055),.9,1,.75,.6)
+def wood(c): P=c['P'];r=noise(P*[1,6,1],.9,3);g=.5+.5*np.sin(r*38);return lerp((.13,.055,.03),(.30,.14,.07),g*.7+.3*r),.4,.3
+def flat(col,gl=.4,sp=.3): return lambda c:(np.array(col)*(.92+.16*noise(c['P'],2))[:,None],gl,sp)
+def glow(col,axis=1,f=2.):
+    def m(c): n=noise(c['P'],f);return np.clip(lerp(np.array(col)*.55,np.minimum(np.array(col)*1.25+.28,1),step(n,.3,.7)),0,1)/(.35+.65*c['ao'])[:,None],.8,.6
+    return m
+RED,BLU,GRN,WHT,PUR=(.15,2.6,2.2),(2.6,1.3,.12),(2.4,.25,1.6),(.12,.08,.05),(1.0,2.4,.25)
+ring=lambda n,r,y=0,o=0:[(np.array([r*np.cos(a),y,r*np.sin(a)]),a) for a in (np.arange(n)+o)*2*np.pi/n]
+I=[]
+def item(key,name,short,desc,price,w,h,kg,yaw,pitch,roll=0):
+    def d(f): I.append(dict(key=key,name=name,short=short,desc=desc,price=price,w=w,h=h,kg=kg,view=(yaw,pitch,roll),f=f));return f
+    return d
+def outward(a,tilt=0): return rot(ay=90-np.degrees(a))@rot(ax=90-tilt)     # local +y -> radial out
+
+@item('admirals_compass',"Admiral's Brass Compass",'Compass',"A heavy ship's compass from a private maritime collection. The needle still points north, which is more than can be said for most of its previous owners.",380000,1,1,.3,-18,58)
+def _(m):
+    m.lathe([[(0,0),(2.9,0)],spline([(2.9,0),(3.35,.25),(3.45,.8),(3.3,1.25)],6),[(3.3,1.25),(3.0,1.4)],[(3.0,1.4),(2.75,1.05)]],BRASS,56)
+    tx=text([(.5,.12,'N',.16),(.88,.5,'E',.13),(.5,.88,'S',.13),(.12,.5,'W',.13)],0,512,512)
+    def dial(c):
+        x,z=c['Q'][:,0],c['Q'][:,2];r=np.hypot(x,z);a=np.arctan2(z,x);col=lerp((.80,.72,.54),(.66,.55,.36),noise(c['Q'],1.2));T=lambda n,w:np.abs((a*n/(2*np.pi)+.5)%1-.5)*2*np.pi*r/n<w
+        ink=((r>2.45)&T(72,.018))|((r>2.3)&T(8,.035))|(np.abs(r-2.62)<.02)|(np.abs(r-1.15)<.015);k=np.cos(4*a);star=(r<1.55*np.abs(np.cos(2*a))**6+.16);ink=ink|(star&(np.sin(8*a)>0))
+        col[ink]=(.08,.06,.05);col[star&~ink]=(.55,.13,.10);t=sample(tx,.5+x/5.0,.5-z/5.0);return lerp(col,np.tile((.08,.06,.05),(len(x),1)),t),.35,.2
+    m.lathe([[(2.75,1.05),(0,1.05)]],dial,56,imp=2)
+    m.hull([(0,1.22,2.1),(-.2,1.22,0),(.2,1.22,0),(0,1.32,0),(0,1.17,0)],flat((.62,.07,.06),.6,.5),M=rot(ay=24),imp=2);m.hull([(0,1.22,-2.1),(-.2,1.22,0),(.2,1.22,0),(0,1.32,0),(0,1.17,0)],SILV,M=rot(ay=24),imp=2)
+    m.sphere(.18,GOLD,16,t=(0,1.3,0));m.cyl(.42,-.35,.35,BRASS,20,M=rot(az=90)@np.eye(3),t=(0,.7,3.75));m.torus(.75,.13,BRASS,32,10,t=(0,.7,4.6))
+
+@item('golden_king',"Grandmaster's Golden King",'King',"The king from a tournament set that was split up at auction decades ago. Solid gold on an onyx foot. The other thirty-one pieces are still missing.",460000,1,2,.6,-20,14)
+def _(m):
+    m.lathe([[(0,0),(2.1,0)],spline([(2.1,0),(2.25,.3),(2.1,.65)],6),[(2.1,.65),(1.85,.7)]],BLACK,48)
+    m.lathe([spline([(1.85,.7),(1.9,.95),(1.6,1.2)],6),spline([(1.6,1.2),(1.25,1.7),(.85,2.8),(.72,4.2),(.80,5.2)],8),spline([(.80,5.2),(1.3,5.3),(1.35,5.5),(.95,5.65)],5),spline([(.95,5.65),(1.1,5.8),(.8,5.98)],5),spline([(.8,5.98),(.95,6.6),(1.3,7.5)],7),spline([(1.3,7.5),(1.38,7.62),(1.2,7.75)],4),spline([(1.2,7.75),(.75,8.15),(.25,8.3),(0,8.32)],6)],GOLD,48)
+    m.box(.34,1.35,.3,GOLD,.06,t=(0,8.95,0));m.box(1.0,.34,.3,GOLD,.06,t=(0,9.1,0))
+    for p,a in ring(10,1.12,6.95): m.cut(.17,.2,RED,n=6,M=outward(a,-18),t=p)
+
+@item('ruby_hourglass','Ruby Sand Hourglass','Hourglass',"The sand inside is crushed ruby. It runs for exactly forty minutes, and nobody remembers who ordered it that way.",690000,1,2,.9,-22,10)
+def _(m):
+    for y in(0,8.9): m.lathe([[(0,y),(2.3,y)],spline([(2.3,y),(2.5,y+.15),(2.5,y+.45),(2.3,y+.6)],5),[(2.3,y+.6),(0,y+.6)]],wood,48)
+    for y in(.6,8.72): m.lathe([[(1.75,y),(1.75,y+.18)]],GOLD,48);m.lathe([[(1.75,y+(.18 if y<1 else 0)),(1.2,y+(.18 if y<1 else 0))][::1 if y<1 else -1]],GOLD,48)
+    prof=spline([(1.25,.78),(1.55,1.4),(1.5,2.6),(.9,3.9),(.2,4.75),(.9,5.6),(1.5,6.9),(1.55,8.1),(1.25,8.72)],8)
+    def glass(c):
+        y=c['Q'][:,1];a=np.arctan2(c['Q'][:,2],c['Q'][:,0]);w=.06*np.sin(3*a);sand=((y<2.35+w+.2*np.cos(a*2))|((y>4.75)&(y<6.5+w)));g=lerp((.55,.66,.70),(.78,.86,.88),step(np.cos(a*2+.6),-.2,1));n=noise(c['Q'],14,2);s=lerp((.42,.02,.03),(.86,.12,.13),n);return np.where(sand[:,None],s,g),np.where(sand,.8,.95),.95
+    m.lathe([prof],glass,48,imp=1.3);m.torus(.3,.12,GOLD,28,10,t=(0,4.75,0))
+    for p,a in ring(4,2.02,0,.5):
+        y=np.linspace(.6,8.9,46);t=y*2.2;m.tube(np.stack([p[0]+.05*np.cos(t),y,p[2]+.05*np.sin(t)],1),.14+.06*np.cos((y-4.75)*3)**2,GOLD,10)
+
+@item('star_iron','Star-Iron Meteorite','Meteorite',"A meteorite core with veins of metal that shift color in the light. The lab that was studying it stopped answering calls, and the paperwork stops there too.",820000,1,1,2.4,-25,22)
+def _(m):
+    s=trimesh.creation.icosphere(4,1.);v=np.array(s.vertices);d=.74+.5*noise(v,1.3,3)+.10*noise(v,4,2)
+    for c in norm(rng.normal(size=(16,3))): d-=.13*np.exp(-((v-c)**2).sum(1)/.05)
+    P=v*d[:,None]*[3.4,2.5,2.8];n=trimesh.Trimesh(P,s.faces,process=False).vertex_normals;P[:,1]-=P[:,1].min()
+    def rock(c):
+        q=c['Q'];n0=noise(q,3);w=np.abs(noise(q,.75,4)-.5);v=1-step(w,.012,.05);h=noise(q,.35,2)*9+q[:,1]*.8;iri=lerp((.60,.60,.64),np.array([.5,.5,.55]),n0)*.62+.30*np.cos(h[:,None]+np.array([0,1.6,3.0]))+.06;b=lerp((.08,.07,.07),(.27,.22,.19),step(noise(q,2.2),.3,.75));return lerp(b,np.clip(iri,0,1),v),.25+.6*v,.25+.7*v
+    # six projected charts
+    f=s.faces;fn=trimesh.Trimesh(P,f,process=False).face_normals;k=np.abs(fn).argmax(1)*2+(fn[np.arange(len(f)),np.abs(fn).argmax(1)]>0)
+    for i in range(6):
+        t=f[k==i];u,inv=np.unique(t,return_inverse=True);p=P[u];q=np.delete(p,i//2,1);lo=q.min(0);sz=np.ptp(q,axis=0);m.add(p,n[u],(q-lo)/sz,inv.reshape(-1,3),rock,*sz)
+
+@item('blood_signet','Bloodstone Signet Ring','Signet',"A gold signet ring with a ruby the size of a thumbnail. The crest has been filed off, and whoever did it was in a hurry.",950000,1,1,.05,-32,24)
+def _(m):
+    a=np.arange(64)/64*2*np.pi;top=np.clip(np.sin(a),0,1)**3;m.tube(np.stack([1.05*np.cos(a),1.2+1.05*np.sin(a),0*a],1),np.stack([.14+.13*top,.24+.38*top],1),GOLD,16,True)
+    m.lathe([spline([(.35,2.15),(.62,2.4),(.80,2.75)],6),[(.80,2.75),(.68,2.78)],[(.68,2.78),(.6,2.6)]],GOLD,40);m.cut(.68,.62,RED,n=10,t=(0,2.82,0),imp=2.2)
+    for p,g in ring(8,.74,2.8,.5): m.sphere(.085,GOLD,12,t=p)
+    for sx in(-1,1):
+        for z in(-.22,.22): m.cut(.13,.14,WHT,n=6,M=rot(az=-sx*52),t=(sx*.88,2.12,z),imp=2)
+
+@item('platinum_ingot','Platinum Reserve Ingot','Platinum',"One kilo of certified platinum from a reserve that officially never lost anything. The serial number says otherwise.",1250000,2,1,1.,-24,46)
+def _(m):
+    tx=text([(.5,.20,'NORVINSK RESERVE',.135),(.5,.48,'PLATINUM',.24),(.5,.72,'1000 g   999.5',.13),(.5,.89,'No. 004417',.09)],0,1024,512)
+    def top(c):
+        x,z=.5+c['Q'][:,0]/8.2,.5-c['Q'][:,2]/3.7;col,g,s=PLAT(c);t=sample(tx,x,z);e=sample(tx,x+.0025,z+.005)-sample(tx,x-.0025,z-.005);bd=np.maximum(np.abs(x-.5)*2,np.abs(z-.5)*2);k=(np.abs(bd-.97)<.012);return np.clip(col*(1-.42*t+.3*e-.35*k)[:,None],0,1),g*(1-.5*t),s*(1-.4*t)
+    b=.12;h=1.5;pts=[]
+    for sx in(-1,1):
+        for sz in(-1,1): pts+=[(sx*(4.9-b),0,sz*2.5),(sx*4.9,0,sz*(2.5-b)),(sx*(4.9-b),b,sz*2.55),(sx*4.95,b,sz*(2.5-b)),(sx*(4.4-b),h-b,sz*2.1),(sx*4.4,h-b,sz*(2.1-b)),(sx*(4.4-b),h,sz*(2.1-b))]
+    m.hull(pts,lambda c:top(c) if c['N'][0][1]>.9 else PLAT(c))
+
+@item('jeweled_chalice','Chalice of Saint Orest','Chalice',"A gold cup set with rubies and sapphires, lifted from a monastery treasury. The monks have offered a reward, and so have several people who are not monks.",1500000,1,2,1.1,-20,24)
+def _(m):
+    m.lathe([[(0,0),(2.3,0)],spline([(2.3,0),(2.4,.2),(2.2,.42)],5),spline([(2.2,.42),(1.5,.75),(.7,1.3),(.42,2.2)],7),spline([(.42,2.2),(.85,2.5),(.95,2.8),(.85,3.1),(.42,3.4)],7),spline([(.42,3.4),(.45,4.0),(1.1,4.5),(1.95,5.4),(2.25,6.7),(2.35,8.)],8),spline([(2.35,8.),(2.3,8.1),(2.2,8.)],4)],GOLD,56)
+    m.lathe([spline([(2.2,8.),(2.1,6.7),(1.75,5.5),(.9,4.75),(0,4.6)],8)],OLDG,48)
+    for i,(p,a) in enumerate(ring(8,2.27,6.35)): m.lathe([[(.44,-.1),(.44,.02)],[(.44,.02),(.33,.05)]],OLDG,20,M=outward(a,-10),t=p);m.cut(.36,.15,[RED,BLU][i%2],n=8,M=outward(a,-10),t=p,imp=1.6);
+    for y,r in((5.72,2.08),(7.05,2.31)): m.torus(r,.085,OLDG,56,8,t=(0,y,0))
+    for p,a in ring(6,.93,2.8): m.cut(.2,.2,GRN,n=6,M=outward(a),t=p,imp=1.6)
+    for p,a in ring(16,1.78,.66): m.sphere(.12,OLDG,10,t=p)
+
+@item('emerald_monolith','Emerald Monolith','Emerald',"A single emerald crystal the length of a hand, mounted on a gold base. Geologists insist that a stone this size and this clean cannot exist.",1950000,1,2,.7,-14,14)
+def _(m):
+    def crystal(c):
+        col,g,s=gemmat(c);q=c['Q'];n=noise(q*[1,.35,1],1.5,5);v=1-step(np.abs(n-.5),.0,.03);y=(q[:,1]+4)/8.5;col=col*(.62+.75*step(n,.32,.68))[:,None]*(.75+.4*y)[:,None];return np.clip(lerp(col,np.minimum(col*1.3+[.10,.22,.14],1),v*.6),0,1),g,s
+    P=[];n=6
+    for i in range(n):
+        a=(i+.5)*2*np.pi/n;ex=1+.12*np.cos(2*a);P+=[(1.25*ex*np.cos(a),1.0,1.25*ex*np.sin(a)),(1.5*ex*np.cos(a),2.2,1.5*ex*np.sin(a)),(1.42*ex*np.cos(a),6.7+.5*np.cos(a),1.42*ex*np.sin(a)),(.62*np.cos(a)+.1,8.5+.2*np.cos(a),.62*np.sin(a))]
+    P+=[(.2,9.0,.1)];P=np.array(P)-[0,4.8,0];h=ConvexHull(P);m.hull(P,crystal,gem=dict(col=np.array(GRN)),t=(0,4.8,0),imp=1.3)
+    m.lathe([[(0,0),(2.1,0)],spline([(2.1,0),(2.2,.2),(2.05,.4)],5),spline([(2.05,.4),(1.6,.6),(1.55,1.0),(1.75,1.35)],6),[(1.75,1.35),(1.45,1.4)],[(1.45,1.4),(1.2,1.0)]],GOLD,48)
+    for p,a in ring(6,1.6,1.3,.0): m.tube(spline([p,p*[.98,1,.98]+[0,.55,0],p*[.86,1,.86]+[0,1.15,0]],5),np.linspace(.2,.08,11),GOLD,8)
+    for p,a in ring(12,2.08,.2): m.sphere(.1,GOLD,10,t=p)
+
+@item('jade_bi_disc','Imperial Jade Disc','Jade',"A carved jade disc on its original stand, older than most countries. It survived dynasties, wars and customs inspections before it reached Tarkov.",2300000,2,2,1.6,-24,8)
+def _(m):
+    M=rot(ax=90);t0=(0,8.1,0)
+    def jade(c):
+        q=c['Q'];r=np.hypot(q[:,0],q[:,2]);a=np.arctan2(q[:,2],q[:,0]);n=noise(q,.35,5);col=lerp((.16,.40,.24),(.56,.76,.55),step(n,.3,.72));col=lerp(col,np.tile((.62,.50,.30),(len(r),1)),.55*step(noise(q+31,.28,3),.6,.75));sh=0
+        for k,R in enumerate((2.55,3.35,4.15,4.95,5.75)):
+            N=int(R*5.6);aa=((a*N/(2*np.pi)+.5*(k%2))%1-.5)*2*np.pi*R/N;d=np.hypot(aa,r-R);sh=sh+.30*(1-step(d,.18,.27))-.42*np.exp(-((d-.30)/.05)**2)+.12*(aa+(r-R))*(d<.27)
+        for R in(1.75,1.95,6.35,6.55): sh=sh-.4*np.exp(-((r-R)/.045)**2)
+        return np.clip(col*(1+sh)[:,None],0,1),.8,.6
+    e=.42;m.lathe([[(1.5,-e),(6.8,-e)],spline([(6.8,-e),(7.02,0),(6.8,e)],6),[(6.8,e),(1.5,e)],spline([(1.5,e),(1.38,0),(1.5,-e)],6)],jade,72,M=M,t=t0,imp=1.2)
+    m.box(9.5,.7,3.6,wood,.15,t=(0,.35,0));m.box(7.6,.5,2.4,wood,.12,t=(0,.95,0))
+    for s in(-1,1): m.hull([(s*x,y,z) for x,y in((1.6,1.1),(4.4,1.1),(4.5,2.9),(3.6,2.6),(1.6,1.45)) for z in(-1.0,1.0)],wood);m.sphere(.42,GOLD,18,t=(s*4.35,3.05,0))
+
+@item('neural_core','Prototype Neural Core','NeuralCore',"An engineering sample of a processor that was never announced. The company denies it exists and has sent three teams to get it back.",2700000,1,1,.1,-30,52)
+def _(m):
+    tx=text([(.5,.27,'ORRIN',.19),(.5,.52,'NC-9',.28),(.5,.77,'SAMPLE 03',.11)],0,1024,1024)
+    def pcb(c):
+        x,z=c['Q'][:,0],c['Q'][:,2];col=lerp((.02,.10,.09),(.03,.17,.14),noise(c['Q'],2));g=.5
+        if abs(c['N'][0][1])>.9:
+            gx,gz=np.abs((x/.36)%1-.5),np.abs((z/.36)%1-.5);b=np.maximum(np.abs(x),np.abs(z));pad=(b>2.45)&(b<3.05)&(gx<.3)&(gz<.3);tr=(np.minimum(np.abs(((x+z)/.5)%1-.5),np.abs(((x-z)/.5)%1-.5))<.05)&(b<2.45);col[tr]=(.05,.32,.26);col[pad]=(.85,.62,.18);tri=(x<-2.75)&(z<-2.75)&(x+z<-5.75);col[tri]=(.9,.7,.2)
+        return col,g,.4
+    m.box(6.6,.28,6.6,pcb,.05,t=(0,.35,0),imp=1.2)
+    def lid(c):
+        x,z=c['Q'][:,0],c['Q'][:,2];col,g,s=PLAT(c);col=col*.86
+        if c['N'][0][1]>.9: t=sample(tx,.5+x/3.8,.5-z/3.8);b=np.maximum(np.abs(x),np.abs(z));ln=np.abs(b-1.72)<.03;col=np.where((t>.5)[:,None],(.10,.11,.13),col);col=np.where(ln[:,None],(.05,.55,.70),col)
+        return col,g,s
+    m.box(4.1,.42,4.1,lid,.12,t=(0,.7,0),imp=1.8)
+    for sx in(-1,1):
+        for k in range(5): m.box(.26,.16,.42,DARK if k%2 else BRASS,.03,t=(sx*2.27,.56,-1.5+k*.75),imp=.6);m.box(.42,.16,.26,BRASS if k%2 else DARK,.03,t=(-1.5+k*.75,.56,sx*2.27),imp=.6)
+
+@item('black_vault_drive','Black Vault Drive','VaultDrive',"An armored data drive that is still locked. Nobody knows what is on it, but the bidding started before it was even stolen.",3200000,1,1,.4,-28,44)
+def _(m):
+    tx=text([(.5,.3,'VAULT//07',.34),(.5,.72,'LEVEL BLACK - DO NOT CONNECT',.12)],0,1024,256)
+    def shell(c):
+        col,g,s=DARK(c);col=col*1.25;x,z=c['Q'][:,0],c['Q'][:,2]
+        if c['N'][0][1]>.9:
+            t=sample(tx,.5+x/4.6,.5-(z+2.6)/1.3);col=np.where((t>.5)[:,None],(.78,.80,.82),col);st=(z>-4.35)&(z<-3.85)&(np.abs(x)<2.4);h=((x+z)/.5)%1<.5;col=np.where((st&h)[:,None],(.85,.62,.05),col)
+        return col,g,s
+    p=[]
+    for sx in(-1,1):
+        for sz in(-1,1): p+=[(sx*2.6,y,sz*4.7) for y in(.12,1.2)]+[(sx*3.1,y,sz*4.2) for y in(.12,1.2)]+[(sx*2.5,y,sz*4.55) for y in(0,1.32)]+[(sx*2.95,y,sz*4.1) for y in(0,1.32)]
+    m.hull(p,shell,imp=1.1)
+    m.box(3.7,.16,3.7,STEEL,.05,t=(0,1.36,1.3))
+    def core(c):
+        x,z=c['Q'][:,0],c['Q'][:,2];r=np.hypot(x,z);a=np.arctan2(z,x);k=(np.abs(r-1.05)<.09)|(np.abs(r-.62)<.05)|((r<.32))|((r>.62)&(r<1.05)&(np.abs((a*6/np.pi)%1-.5)<.09));return np.where(k[:,None],(.25,.88,1.),(.02,.10,.16)),.85,.7
+    m.lathe([[(1.45,1.44),(1.45,1.62)],[(1.45,1.62),(1.28,1.62)],[(1.28,1.62),(1.25,1.5)]],SILV,40,t=(0,0,1.3));m.lathe([[(1.25,1.5),(0,1.5)]],core,40,t=(0,0,1.3),imp=2)
+    for sx in(-1,1):
+        m.box(.16,.3,4.4,glow((.10,.62,.85)),.04,t=(sx*3.08,.68,.4))
+        for sz in(-1,1): m.cyl(.24,1.25,1.42,STEEL,6,t=(sx*2.35,0,sz*3.95+.0))
+    m.box(2.2,.5,.3,GOLD,.04,t=(0,.66,4.72))
+
+@item('bio_sample','Sealed Bio-Sample Canister','BioSample',"A cryogenic canister from a closed research wing, still cold and still sealed. The buyers will pay any price for it, on the condition that it stays that way.",3900000,1,2,1.8,-20,12)
+def _(m):
+    m.lathe([[(0,0),(1.9,0)],spline([(1.9,0),(2.1,.15),(2.1,.35)],4),[(2.1,.35),(2.1,1.7)],[(2.1,1.7),(1.8,1.95)]],STEEL,48);m.lathe([[(1.8,7.1),(2.1,7.35)],[(2.1,7.35),(2.1,8.5)],spline([(2.1,8.5),(2.0,8.8),(1.6,8.95)],5),[(1.6,8.95),(.9,8.95)],[(.9,8.95),(.9,9.5)],spline([(.9,9.5),(.8,9.65),(0,9.65)],4)],STEEL,48)
+    def haz(c): a=np.arctan2(c['Q'][:,2],c['Q'][:,0]);y=c['Q'][:,1];k=((a*2.1*1.2+y)/.7)%1<.5;return np.where(k[:,None],(.86,.62,.04),(.06,.06,.06)),.4,.35
+    for y in(.75,7.65): m.lathe([[(2.13,y),(2.13,y+.55)]],haz,48);m.lathe([[(2.1,y),(2.13,y)]],DARK,48);m.lathe([[(2.13,y+.55),(2.1,y+.55)]],DARK,48)
+    def fluid(c):
+        q=c['Q'];y=q[:,1];n=noise(q*[1,.7,1],1.1,4);v=1-step(np.abs(n-.5),.0,.09);col=lerp((.30,.02,.38),(.80,.16,.78),step(n,.3,.7));col=lerp(col,np.tile((1.,.75,1.),(len(y),1)),v*.6);top=y>6.55;return np.where(top[:,None],(.62,.70,.74),col),.92,.9
+    m.lathe([[(1.62,1.95),(1.62,7.1)]],fluid,48,imp=1.4);
+    for p,a in ring(4,1.86,0,.5): m.tube(np.stack([[p[0]]*2,[1.75,7.3],[p[2]]*2],1),.19,SILV,10)
+    m.torus(1.72,.1,DARK,48,8,t=(0,4.5,0));m.tube(spline([(-1.3,8.9,0),(-1.35,10.1,0),(-.8,10.7,0),(.8,10.7,0),(1.35,10.1,0),(1.3,8.9,0)],6),.17,DARK,10)
+
+@item('fusion_cell','Experimental Fusion Cell','FusionCell',"A portable reactor core from a program that lost its funding, its building and its staff in the same week. The core is warm to the touch.",4800000,1,2,3.5,-24,14)
+def _(m):
+    for y,s in((0,1),(9.4,-1)):
+        f=lambda q:[(r,y+s*h) for r,h in q][::s]
+        m.lathe([f([(0,0),(2.1,0)]),f([(2.1,0),(2.5,.35)]),f([(2.5,.35),(2.5,1.3)]),f([(2.5,1.3),(2.2,1.55)]),f([(2.2,1.55),(1.1,1.55)])],STEEL,40);m.lathe([f([(2.54,.65),(2.54,1.0)])],lambda c:((.9,.40,.05),.5,.4),40)
+    m.lathe([[(1.15,1.55),(1.15,7.85)]],glow((.18,.80,.92),1,.9),40,imp=1.4)
+    for y in(2.6,4.0,5.4,6.8): m.torus(1.32,.2,BRASS,44,10,t=(0,y,0))
+    for p,a in ring(6,2.0): m.tube(np.stack([[p[0]]*2,[1.4,8.0],[p[2]]*2],1),.21,DARK,12);m.cyl(.32,4.3,5.1,SILV,12,t=(p[0],0,p[2]))
+    m.cyl(1.0,9.4,9.8,DARK,28);m.cyl(.55,9.8,10.1,GOLD,24);m.lathe([[(.35,10.12),(0,10.12)]],glow((.18,.80,.92)),20)
+
+@item('celestial_sphere','Celestial Armillary Sphere','Armillary',"A golden model of the heavens with a lapis globe at its center, built for a court astronomer. Every ring still turns, and every one is worth more than a house.",5900000,2,2,3.2,-22,12)
+def _(m):
+    m.lathe([[(0,0),(3.6,0)],spline([(3.6,0),(3.8,.3),(3.5,.65)],5),spline([(3.5,.65),(2.2,1.0),(1.0,1.6),(.55,2.6)],7),spline([(.55,2.6),(.95,2.9),(1.0,3.2),(.5,3.5)],6),spline([(.5,3.5),(.4,4.0),(.55,4.5)],5)],GOLD,56)
+    C=(0,10.2,0)
+    def band(R,w,th,M,mat=GOLD):
+        e=th/2
+        def tick(c):
+            col,g,s=mat(c);q=c['Q'];a=np.arctan2(q[:,2],q[:,0]);k=(np.abs((a*36/np.pi)%1-.5)<.07)&(np.abs(q[:,1])<w*.33)|(np.abs(np.abs(q[:,1])-w*.38)<.025);return col*np.where(k,.35,1)[:,None],g,s
+        m.lathe([[(R+e,-w/2),(R+e,w/2)],[(R-e,w/2),(R-e,-w/2)]],tick,72,M=M,t=C);m.lathe([[(R+e,w/2),(R-e,w/2)],[(R-e,-w/2),(R+e,-w/2)]],mat,72,M=M,t=C)
+    band(5.9,.75,.22,rot(ax=90));band(5.6,.6,.2,rot(ax=90,ay=90));band(5.3,.9,.2,rot(az=23.5));band(4.6,.5,.18,rot(az=-35,ay=30),OLDG);band(3.9,.45,.18,rot(ax=62,ay=-40),OLDG)
+    def globe(c):
+        q=c['Q'];n=noise(q,.62,5);land=step(n,.515,.545);b=lerp((.03,.09,.36),(.08,.22,.62),noise(q,2.4));st=noise(q,9,1)>.86;b=np.where((st)[:,None],(.80,.66,.25),b);return lerp(b,np.tile((.80,.58,.16),(len(n),1)),land),.8,.75
+    m.sphere(2.15,globe,40,t=C,imp=1.4);d=rot(az=23.5)@np.array([0,1.,0]);m.tube(np.array([C-d*6.6,C+d*6.6]),.11,GOLD,10)
+    for s in(-1,1): m.sphere(.34,GOLD,18,t=C+s*d*6.6)
+    m.tube(spline([(0,4.4,0),(0,4.45,0),(0,4.5,0)],2),.7,GOLD,16)
+
+@item('crimson_crown','The Crimson Crown','Crown',"The crown of a dynasty that the history books say never existed. Solid gold, crimson velvet and rubies no museum could insure. People have started wars over less.",8500000,2,2,2.3,-14,20)
+def _(m):
+    m.lathe([[(6.0,0),(6.25,.1)],[(6.25,.1),(6.3,.5)],[(6.3,.5),(6.1,.6)],[(6.1,.6),(6.2,2.2)],[(6.2,2.2),(6.42,2.3)],[(6.42,2.3),(6.42,2.7)],[(6.42,2.7),(6.0,2.75)],[(6.0,2.75),(5.8,0)]],GOLD,80)
+    def velvet(c): q=c['Q'];a=np.arctan2(q[:,2],q[:,0]);f=.5+.5*np.sin(a*16);n=noise(q,5,3);return lerp((.22,.008,.02),(.60,.03,.06),f*.55+n*.45),.1,.1
+    y=spline([(5.8,1.0),(5.75,3.2),(5.3,5.4),(3.6,7.0),(1.4,7.3),(0,7.1)],7);m.lathe([y],velvet,64,imp=.8)
+    H=lambda x:2.6
+    for i,(p,a) in enumerate(ring(8,1)):
+        big=i%2==0;h=4.6 if big else 3.0;w=1.35 if big else 1.0;S=np.array([(-.55,0),(-.42,.30),(-1,.50),(-.72,.68),(-.30,.62),(0,1),(.30,.62),(.72,.68),(1,.50),(.42,.30),(.55,0)])*[w,h]
+        r0=6.2;bend=lambda q,off:np.array([[(r0+off+.09*v)*np.cos(a+u/r0),2.6+v,(r0+off+.09*v)*np.sin(a+u/r0)] for u,v in q]);c0=np.array([[0,.45*h]]);n=len(S);F=np.vstack([S,c0]);lo,hi=S.min(0),S.max(0);nr=np.array([np.cos(a),0,np.sin(a)])
+        for off,sg in((.2,1),(-.12,-1)): m.add(bend(F,off),np.tile(nr*sg,(n+1,1)),(F-lo)/(hi-lo),[[j,(j+1)%n,n] for j in range(n)],GOLD,*(hi-lo))
+        A,B=bend(S,-.12),bend(S,.2);cc=bend(c0,0)[0]
+        for j in range(n-1):
+            k=j+1;nn=np.cross(A[k]-A[j],B[j]-A[j]);md=(A[j]+A[k])/2-cc;nn=nn if nn@md>0 else -nn;m.add([A[j],A[k],B[k],B[j]],np.tile(nn,(4,1)),[[0,0],[1,0],[1,1],[0,1]],[[0,1,2],[0,2,3]],GOLD,np.linalg.norm(A[k]-A[j]),.32)
+        m.sphere(.36 if big else .28,GOLD if big else SILV,16,t=bend([(0,h+.18)],.04)[0]);m.cut(.52 if big else .36,.45,RED if big else BLU,n=8,M=outward(a,-5),t=bend([(0,h*.44)],.25)[0],imp=1.7)
+    for i,(p,a) in enumerate(ring(16,6.22,1.4,.5)): m.cut(.5 if i%2 else .36,.42,RED if i%2 else GRN,n=8,M=outward(a),t=p,imp=1.6)
+    for s in(0,90):
+        t=np.linspace(0,np.pi,40);q=np.stack([5.95*np.cos(t)*(1-.0*t),3.2+5.4*np.sin(t)**.8-.6*np.exp(-((t-np.pi/2)/.25)**2),0*t],1);m.tube(q@rot(ay=s+0).T,.24,GOLD,10)
+    m.sphere(.8,GOLD,24,t=(0,8.7,0));m.box(.36,1.7,.3,GOLD,.06,t=(0,10.1,0));m.box(1.2,.36,.3,GOLD,.06,t=(0,10.3,0));m.cut(.26,.25,RED,n=6,M=rot(ax=-90),t=(0,10.3,-.18),imp=2)
+
+# ================= tech items =================
+COPPER=metal((.72,.36,.18),.7,1.,.55,.65)
+def pcbmat(a=(.02,.09,.13),b=(.03,.15,.20),line=(.06,.30,.38)):
+    def f(c):
+        q=c['Q'];x,z=q[:,0],q[:,2];col=lerp(a,b,noise(q,2))
+        if abs(c['N'][0][1])>.9:
+            t=(np.abs(((x+z)/.55)%1-.5)<.06)&(noise(q,.8,2)>.48)|(np.abs((x/.42)%1-.5)<.05)&(noise(q+9,.8,2)>.55);col[t]=line;d=(np.hypot((x/.55)%1-.5,(z/.55)%1-.5)<.10)&(noise(q+20,1.1,2)>.52);col[d]=(.78,.60,.22)
+        return col,.5,.4
+    return f
+PCB=pcbmat()
+CY,OR=(.16,.80,.95),(1.,.45,.08)
+
+@item('photonic_memory','Photonic Memory Module','PhotonRAM',"A memory stick that moves data with light instead of electricity. Forty were made for a military supercomputer, and thirty-nine are accounted for.",1150000,2,1,.12,-22,50)
+def _(m):
+    def board(c):
+        col,g,s=PCB(c);x,z=c['Q'][:,0],c['Q'][:,2];k=(z<-1.35)&(np.abs((x/.30)%1-.5)<.34)&(np.abs(x+.9)>.25)&(np.abs(x)<6.3)
+        if abs(c['N'][0][1])>.9: col[k]=(.88,.66,.20)
+        return col,np.where(k,.7,g),np.where(k,.8,s)
+    m.box(13.2,.16,3.6,board,.03,t=(0,.45,0),imp=1.2)
+    tx=text([(.30,.5,'PHOTON-X',.52),(.78,.36,'512 TB',.34),(.78,.72,'OPTICAL BUS',.2)],0,1536,256)
+    def spr(c):
+        col,g,s=DARK(c);x,z=c['Q'][:,0],c['Q'][:,2];col=col*1.5
+        if c['N'][0][1]>.9: t=sample(tx,.5+x/11.5,.5-z/1.95);k=np.abs(((x+z*1.0)/1.0)%1-.5)<.04;col=np.where((k&(np.abs(x-1.6)<.7))[:,None],CY,col);col=np.where((t>.5)[:,None],(.86,.88,.90),col)
+        return col,g,s
+    p=[(x,y,z) for y in(0,.36) for x,z in((-6.4,-.85),(6.4,-.85),(6.4,.75),(5.7,1.2),(-5.7,1.2),(-6.4,.75))]
+    for y in(.55,0): m.hull([(a,y+b*(1 if y else .9),z+.25) for a,b,z in p],spr if y else DARK,imp=1.4 if y else .5)
+    m.box(11.8,.62,.42,glow(CY,0,1.2),.1,t=(0,.46,1.78),imp=1.2)
+    for s in(-1,1): m.box(.5,.75,.55,STEEL,.06,t=(s*6.2,.46,1.72));m.cyl(.16,.9,1.0,GOLD,12,t=(s*5.7,0,-.25))
+
+@item('holo_cube','Holographic Data Cube','DataCube',"Crystal storage in a machined frame. One cube holds everything a small country knows about its citizens, which is exactly what this one does.",2150000,1,1,.6,-32,26)
+def _(m):
+    h=2.6
+    def crys(c):
+        q=c['Q'];g=1.0;d=np.min([np.sort(np.stack([np.abs(((q[:,i]/g)+.5)%1-.5) for i in range(3)],1),1)[:,1]],axis=0);n=noise(q,.7,4);b=lerp((.02,.10,.24),(.08,.42,.70),step(n,.3,.7));nd=np.max(np.abs(c['N'][0]));k=np.stack([np.abs(((q[:,i]/g)+.5)%1-.5) for i in range(3) if abs(c['N'][0][i])<.9],1);ln=k.min(1)<.035;pt=np.hypot(k[:,0],k[:,-1])<.17;on=noise(np.round(q/g)*3.7,1,1)>.45;b=np.where(ln[:,None],(.25,.75,.92),b);b=np.where((pt&on)[:,None],(.85,1.,1.),b);b=np.where((pt&~on)[:,None],(1.,.62,.20),b);return b,.92,.9
+    m.box(4.7,4.7,4.7,crys,.05,t=(0,h,0),imp=1.3)
+    for a in range(3):
+        for s in(-1,1):
+            for r in(-1,1):
+                d=[.62]*3;d[a]=3.6;t=np.array([0,h,0.]);o=[i for i in range(3) if i!=a];t[o[0]]+=s*2.3;t[o[1]]+=r*2.3;m.box(*d,STEEL,.12,t=t,imp=.8)
+    for x in(-1,1):
+        for y in(-1,1):
+            for z in(-1,1): m.box(1.15,1.15,1.15,DARK,.2,t=(x*2.2,h+y*2.2,z*2.2),imp=.8);m.cyl(.24,0,.1,GOLD,10,M=rot(ax=-90) if z<0 else rot(ax=90),t=(x*2.2,h+y*2.2,z*2.75),imp=1)
+
+@item('helix_accelerator','Helix-9 Compute Accelerator','Helix-9',"A graphics card that was never meant for graphics. It was built to break encryption, and the export ban on it is longer than its manual.",3100000,2,1,1.4,-22,54)
+def _(m):
+    m.box(14.4,.2,6.0,PCB,.04,t=(0,.35,0),imp=.8);m.box(14.0,1.5,5.7,DARK,.1,t=(0,1.2,0),imp=.8)
+    for k in range(23): m.box(.12,1.2,5.86,SILV,.02,t=(-6.6+k*.6,1.25,0),imp=.35)
+    def shroud(c):
+        q=c['Q'];col,g,s=DARK(c);col=col*1.6;x,z=q[:,0],q[:,2]
+        if c['N'][0][1]>.9: k=np.abs(((x-z*.8)/2.4)%1-.5)<.035;col=np.where(k[:,None],(.95,.40,.06),col)
+        return col,g,s
+    m.box(14.6,.55,6.2,shroud,.18,t=(0,2.15,0),imp=1.3)
+    for cx in(-4.65,0,4.65):
+        m.lathe([[(2.25,2.42),(2.25,2.72)],[(2.25,2.72),(2.05,2.72)],[(2.05,2.72),(2.05,2.46)]],STEEL,44,t=(cx,0,0));m.lathe([[(2.05,2.46),(0,2.46)]],flat((.03,.03,.035)),36,t=(cx,0,0),imp=.6)
+        for i in range(9):
+            a=i*2*np.pi/9;f=lambda r,o,y:(r*np.cos(a+o),y,r*np.sin(a+o));m.hull([f(.6,0,2.48),f(.6,.42,2.60),f(1.95,.22,2.48),f(1.95,.62,2.66),f(.6,0,2.52),f(.6,.42,2.64),f(1.95,.22,2.52),f(1.95,.62,2.70)],flat((.17,.18,.20),.6,.4),t=(cx,0,0),imp=.7)
+        def hub(c,cx=cx): r=np.hypot(c['Q'][:,0],c['Q'][:,2]);col,g,s=STEEL(c);k=(np.abs(r-.47)<.06)|(r<.16);return np.where(k[:,None],OR,col),g,s
+        m.lathe([[(.66,2.46),(.66,2.78)],[(.66,2.78),(0,2.78)]],hub,28,t=(cx,0,0),imp=1.3)
+    m.box(.16,3.0,6.6,SILV,.03,t=(-7.4,1.4,0))
+    for z in(-1.8,0,1.8): m.box(.1,.55,1.2,BLACK,.02,t=(-7.5,1.1,z),imp=.6)
+    def con(c): x=c['Q'][:,0];k=np.abs((x/.28)%1-.5)<.33;return np.where(k[:,None],(.88,.66,.20),(.03,.12,.15)),.7,.7
+    m.box(7.2,.18,.7,con,.02,t=(-1.6,.35,-3.25));tx=text([(.5,.5,'HELIX-9',.8)],0,768,128)
+    def label(c): t=sample(tx,.5+c['Q'][:,0]/5,.5-c['Q'][:,1]/.8);return np.where((t>.5)[:,None],np.minimum(np.array(OR)*1.1,1),(.05,.05,.06)),.6,.5
+    m.box(5.6,.85,.1,label,.02,t=(2.6,1.35,-2.95),imp=1.5);m.box(1.6,.6,.7,BLACK,.05,t=(5.4,2.6,2.75))
+
+@item('server_blade','Liquid-Cooled AI Server Blade','AI Blade',"A blade pulled from the rack of a machine that ran an entire war game by itself. The coolant is fresh, so somebody was still using it.",5300000,2,2,6.5,-26,48)
+def _(m):
+    W,L=11.,13.
+    m.box(W,.3,L,STEEL,.04,t=(0,.15,0),imp=.7);m.box(W-.7,.14,L-1.0,PCB,.03,t=(0,.4,.1),imp=1.1)
+    for s in(-1,1): m.box(.25,2.0,L,STEEL,.04,t=(s*(W/2-.12),1.0,0),imp=.7)
+    m.box(W,2.0,.25,STEEL,.04,t=(0,1.0,L/2-.12),imp=.7)
+    for i in range(6):
+        x=-4.4+i*1.76
+        def bay(c):
+            col,g,s=DARK(c);q=c['Q'];x,y=q[:,0],q[:,1]
+            if c['N'][0][2]<-.9: v=(np.abs((x/.2)%1-.5)<.25)&(np.abs(y+.1)<.45)&(np.abs(x)<.6);col=np.where(v[:,None],(.015,.015,.02),col*1.5);k=(np.abs(y-.65)<.09)&(np.abs(x+.4)<.14);col=np.where(k[:,None],(.2,1.,.45),col);k=(np.abs(y-.65)<.09)&(np.abs(x-.05)<.14);col=np.where(k[:,None],CY,col)
+            return col,g,s
+        m.box(1.62,1.8,1.6,bay,.06,t=(x,1.0,-L/2+.8),imp=1.2)
+    tx=text([(.5,.4,'ORRIN',.26),(.5,.7,'AX-40',.2)],0,512,512);cp=[(-2.4,-1.6),(-2.4,2.6)]
+    def plate(c):
+        col,g,s=COPPER(c);q=c['Q']
+        if c['N'][0][1]>.9:t=sample(tx,.5+q[:,0]/2.7,.5-q[:,2]/2.7);col=np.where((t>.5)[:,None],(.12,.05,.03),col)
+        return col,g,s
+    for x,z in cp: m.box(3.6,.3,3.6,GRNPAD,.05,t=(x,.6,z),imp=.6);m.box(3.0,.75,3.0,plate,.12,t=(x,1.1,z),imp=1.3);[m.cyl(.3,1.45,1.75,SILV,14,t=(x+a,0,z)) for a in(-.8,.8)]
+    for x,z in cp:
+        for k in range(4): m.box(.28,1.2,3.6,DARK if k%2 else flat((.10,.22,.42),.5,.4),.04,t=(x+2.35+k*.48,1.05,z),imp=.5)
+    def tb(a,col): m.tube(spline(a,7),.24,flat(col,.8,.7),12)
+    tb([(-3.2,1.7,-1.6),(-3.2,2.15,-1.2),(-3.2,2.2,.5),(-3.2,2.15,2.2),(-3.2,1.7,2.6)],(.05,.35,.75));tb([(-1.6,1.7,-1.6),(-1.6,2.1,-2.3),(-.4,2.15,-3.4),(1.8,2.1,-3.5),(3.6,1.9,-3.2),(4.2,1.5,-2.2)],(.70,.07,.06));tb([(-1.6,1.7,2.6),(-1.6,2.1,3.4),(-.4,2.15,4.9),(1.8,2.1,5.1),(3.6,1.9,4.9),(4.2,1.5,4.0)],(.05,.35,.75))
+    m.box(1.9,1.5,7.4,BLACK,.15,t=(4.1,1.2,.9));m.box(.9,.12,5.6,glow(CY,2,1.),.03,t=(4.1,1.98,.9),imp=1.5)
+def GRNPAD(c): return PCB(c)
+
+@item('quantum_core','Cryogenic Quantum Computer Core','QuantumCore',"The golden heart of a quantum computer, stripped from its cooling tank. There are maybe a dozen in the world, and governments keep count of them.",7400000,2,2,4.2,-20,8)
+def _(m):
+    disc=lambda r,y,t,mat=GOLD:m.lathe([[(0,y),(r-.08,y)],[(r-.08,y),(r,y+.08),(r,y+t-.08),(r-.08,y+t)],[(r-.08,y+t),(0,y+t)]],mat,56)
+    disc(5.4,0,.5,DARK);disc(5.4,15.5,.6,STEEL)
+    for p,a in ring(3,4.95,0,.25): m.tube(np.stack([[p[0]]*2,[.4,15.6],[p[2]]*2],1),.26,DARK,12);m.sphere(.38,STEEL,14,t=(p[0],16.15,p[2]))
+    lv=[(4.1,13.2),(3.6,10.7),(3.1,8.3),(2.6,6.1)]
+    for (r,y) in lv:
+        def hole(c):
+            col,g,s=GOLD(c);q=c['Q'];x,z=q[:,0],q[:,2];rr=np.hypot(x,z)
+            if abs(c['N'].mean(0)[1])>.9:k=np.hypot((x/.62)%1-.5,(z/.62)%1-.5)<.2;col=np.where((k&(rr<r-.35))[:,None],(.16,.08,.02),col)
+            return col,g,s
+        disc(r,y,.32,hole)
+    ys=[15.5]+[y for _,y in lv]+[4.6]
+    for i in range(5):
+        hi,lo=ys[i],ys[i+1]+.3;R=[3.6,3.1,2.6,2.1,1.5][i]
+        for p,a in ring(6,R,0,.5*(i%2)): m.tube(np.stack([[p[0]]*2,[lo-.05,hi+.05],[p[2]]*2],1),.12,GOLD if i else SILV,8,imp=.7)
+        for p,a in ring(5,R*.55,0,.3*i):
+            t=np.linspace(0,1,56);am=.20*np.sin(np.pi*t)**.5;m.tube(np.stack([p[0]+am*np.cos(t*38),lo+(hi-lo)*t,p[2]+am*np.sin(t*38)],1),.075,COPPER if i%2 else SILV,6,imp=.7)
+    m.cyl(1.75,4.1,4.6,GOLD,36);m.cyl(1.35,1.9,4.1,GOLD,36,side=lambda c:(lambda r:(np.where((np.abs(c['Q'][:,1]-3.0)<.42)[:,None],np.array(CY)*(.8+.4*noise(c['Q'],1.5))[:,None],r[0]),r[1],r[2]))(OLDG(c)),imp=1.3)
+    for y in(2.35,3.65):m.torus(1.38,.1,SILV,40,8,t=(0,y,0))
+    for p,a in ring(8,1.35,1.75): m.cyl(.13,1.55,1.95,GOLD,8,t=(p[0]*.8,0,p[2]*.8),imp=.7)
+    m.cyl(1.0,15.9,16.5,GOLD,28)
+    for p,a in ring(6,2.6,16.1): m.cyl(.3,16.05,16.7,SILV,12,t=(p[0],0,p[2]),imp=.8)
+
+# ================= expansion: valuables =================
+def leaf(a,b): return lambda c:(lerp(a,b,noise(c['Q'],1.5)),.5,.4)
+def tubeM(m,pts,r,mat,n=7,seg=10,**k): m.tube(spline(pts,n),r,mat,seg,**k)
+@item('gilded_watch','Gilded Pocket Watch','Watch',"A gold pocket watch stopped at 04:17. The engraving inside the lid was a love letter until somebody scratched it out.",340000,1,1,.15,-18,58)
+def _(m):
+    m.lathe([[(0,0),(2.4,0)],spline([(2.4,0),(2.9,.25),(2.95,.6),(2.75,.95)],6),[(2.75,.95),(2.45,1.05)],[(2.45,1.05),(2.35,.85)]],GOLD,56)
+    R=['XII','I','II','III','IIII','V','VI','VII','VIII','IX','X','XI'];tx=text([(.5+.36*np.sin(i*np.pi/6),.5-.36*np.cos(i*np.pi/6),s,.075) for i,s in enumerate(R)]+[(.5,.33,'NORVINSK',.04)],0,768,768)
+    def dial(c):
+        x,z=c['Q'][:,0],c['Q'][:,2];r=np.hypot(x,z);a=np.arctan2(z,x);col=lerp((.90,.87,.78),(.80,.75,.62),noise(c['Q'],1.5));t=sample(tx,.5+x/4.7,.5-z/4.7);k=(np.abs((a*30/np.pi)%1-.5)>.42)&(r>2.1)&(r<2.25)|(np.abs(r-2.27)<.015)|(np.abs(np.hypot(x,z+.95)-.48)<.02);col=lerp(col,np.tile((.06,.05,.05),(len(r),1)),np.maximum(t,k));return col,.5,.3
+    m.lathe([[(2.35,.85),(0,.85)]],dial,56,imp=2)
+    for ang,L,w in((128.5,1.15,.13),(102,1.75,.09)): m.hull([(0,.95,-.3),(-w,.95,.2),(w,.95,.2),(0,.95,L),(0,1.02,.2),(0,.92,.2)],flat((.05,.06,.16),.8,.7),M=rot(ay=ang),imp=2)
+    m.cyl(.12,.85,1.06,GOLD,12);m.cyl(.36,2.85,3.6,OLDG,18,M=rot(ax=90),t=(0,.55,0));m.torus(.62,.11,GOLD,32,10,t=(0,.55,4.1))
+    for i in range(6): m.torus(.27,.075,GOLD,16,8,M=rot(ax=90*(i%2),ay=20*i),t=(.35+.36*i*np.cos(.35*i),.42,4.75+.12*i-.15*i*i*.6))
+
+@item('black_pearls','String of Black Pearls','Pearls',"Forty natural black pearls, matched by hand over eleven years. They came up for sale the day after their owner disappeared.",430000,1,1,.1,-20,50)
+def _(m):
+    
+    def pearl(c):
+        q=c['P'];N=c['N'];h=N[:,1]*2.2+N[:,0]*1.3+noise(q,.3,2)*3;iri=.5+.5*np.cos(h[:,None]+np.array([0,2.1,4.2]));return lerp((.17,.17,.21),(.30,.30,.36),noise(q,.9,2))+iri*np.array([.20,.17,.24]),.95,.95
+    f=lambda a:np.array([(2.35+.40*np.sin(3*a+.6)+.18*np.cos(2*a))*np.cos(a)*1.05,0,(2.35+.40*np.sin(3*a+.6)+.18*np.cos(2*a))*np.sin(a)*.95])
+    dn=np.linspace(0,2*np.pi,2001);pp=np.array([f(a) for a in dn]);L=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(pp,axis=0),axis=1))]);n=22;R=L[-1]/n/2*.985
+    for i in range(n):
+        a=np.interp((i+.5)/n*L[-1],L,dn);p=f(a)
+        if i==5:m.sphere(R,GOLD,20,t=p+[0,R,0],imp=1.5);m.cut(R*.62,R*.5,RED,n=8,t=p+[0,2*R-.02,0],imp=2)
+        else:m.sphere(R,pearl,22,t=p+[0,R,0])
+
+@item('sunken_coins','Sunken Treasury Coins','Coins',"Gold coins from a shipwreck that three countries claim. The salvage crew's paperwork lists them as ballast.",490000,1,1,.6,-25,38)
+def _(m):
+    def face(c):
+        q=c['Q'];x,z=q[:,0],q[:,2];r=np.hypot(x,z);a=np.arctan2(z,x);col,g,s=OLDG(c);col=col*1.15
+        if abs(c['N'].mean(0)@np.array([0,1,0]))>.3 or True:
+            st=r<(.62+.18*np.cos(6*a));e=(np.abs(r-(.62+.18*np.cos(6*a)))<.05);d=(np.abs((a*16/np.pi)%1-.5)<.22)&(np.abs(r-1.08)<.06);k=np.where(e|d,.5,np.where(st,1.12,.92));col=col*k[:,None]
+        return np.clip(col,0,1),g,s
+    g=np.random.default_rng(5)
+    def coin(M,t): R=1.3;h=.2;m.lathe([[(0,0),(1.18,0)],[(1.18,0),(R,.03),(R,h-.03),(1.18,h)]],GOLD,30,M=M,t=t);m.lathe([[(1.18,h),(0,h)]],face,30,M=M,t=t)
+    for (x,z,n) in((-1.35,.5,8),(1.25,1.1,5),(.55,-1.5,3)):
+        for i in range(n): coin(rot(ay=g.uniform(0,360)),(x+g.uniform(-.1,.1),i*.205,z+g.uniform(-.1,.1)))
+    coin(rot(az=-27,ay=20)@rot(ax=4),(-1.0,.55,-1.7));coin(rot(az=38,ay=65),(2.7,.75,-.9));coin(rot(ay=40),(-2.9,0,-1.2));coin(rot(ax=-62,ay=-12),(.65,1.15,-.35+.2))
+
+@item('moon_vase','Porcelain Moon Vase','Moon Vase',"Hand-painted porcelain from a palace kiln that only ran for nine years. It has survived everything except your backpack.",640000,1,2,.9,-15,12)
+def _(m):
+    def porc(c):
+        q=c['Q'];y=q[:,1];a=np.arctan2(q[:,2],q[:,0]);base=lerp((.86,.88,.90),(.93,.94,.95),noise(q,.6));ink=np.zeros(len(y))
+        for Y in(.75,1.0,7.35,7.6,8.9): ink=np.maximum(ink,1-step(np.abs(y-Y),.03,.07))
+        w=.18*np.sin(a*9);ink=np.maximum(ink,(1-step(np.abs(y-1.55-w),.05,.12)));ink=np.maximum(ink,1-step(np.abs(y-6.8-.16*np.sin(a*12)),.04,.10))
+        for k in range(4):
+            da=(a-k*np.pi/2+.35+np.pi)%(2*np.pi)-np.pi;u=da*2.7;v=y-4.2-.25*(-1)**k;r=np.hypot(u,v);t=np.arctan2(v,u);p=1.0*(.62+.38*np.abs(np.cos(2.5*t)));ink=np.maximum(ink,.55*(r<p)*(r>.28));ink=np.maximum(ink,(1-step(np.abs(r-p),.03,.08)));ink=np.maximum(ink,(1-step(np.abs(r-.28),.03,.07)));ink=np.maximum(ink,.5*((np.abs(np.sin(2.5*t))<.10)&(r<p)))
+        vine=np.abs(noise(q*[1,1,1]+7,.9,2)-.5)<.012;ink=np.maximum(ink,.55*vine*((y>2)&(y<6.5)));return lerp(base,np.tile((.05,.12,.48),(len(y),1)),np.clip(ink,0,1)),.92,.7
+    m.lathe([[(0,0),(1.35,0)],spline([(1.35,0),(1.4,.35),(1.9,1.4),(2.65,3.2),(2.75,4.6),(2.1,6.4),(1.15,7.4),(.95,8.2),(1.25,9.0),(1.3,9.15)],9),spline([(1.3,9.15),(1.2,9.22),(1.05,9.0)],4)],porc,60,imp=1.3);m.lathe([spline([(1.05,9.0),(.8,8.2),(.95,7.4),(.6,6.9),(0,6.8)],6)],flat((.55,.57,.60)),40,imp=.5)
+
+@item('damascus_dagger','Damascus Ceremonial Dagger','Dagger',"A folded-steel dagger with a gold hilt, made to be worn and never used. There is a nick in the edge that suggests otherwise.",790000,1,2,.5,-8,10,-28)
+def _(m):
+    def dam(c):
+        q=c['Q'];w=noise(q*[1.,.30,1.],1.1,2);l=.5+.5*np.sin(w*34+np.abs(q[:,0])*16+q[:,1]*1.1);return lerp((.26,.27,.30),(.70,.72,.76),step(l,.15,.85)),.75,.85
+    P=[]
+    for y,w,t in((3.7,.62,.16),(6.0,.74,.17),(8.0,.55,.13),(9.6,.28,.08)): P+=[(-w,y,0),(w,y,0),(0,y,-t),(0,y,t)]
+    m.hull(P+[(0,10.6,0)],dam,imp=1.4)
+    m.lathe([spline([(0,-.55),(.45,-.4),(.55,0),(.35,.35)],6),spline([(.35,.35),(.42,.9),(.34,1.6),(.42,2.3),(.34,3.0)],6),[(.34,3.0),(.5,3.15)]],GOLD,28)
+    for i in range(7): m.torus(.40,.055,OLDG,24,8,t=(0,.7+i*.33,0),M=rot(ax=14))
+    tubeM(m,[(-1.75,3.95,0),(-1.4,3.45,0),(-.6,3.4,0),(0,3.45,0),(.6,3.4,0),(1.4,3.45,0),(1.75,3.95,0)],.2,GOLD,6,12)
+    for s in(-1,1): m.sphere(.28,GOLD,16,t=(s*1.8,4.05,0))
+    m.lathe([[(0,3.1),(.62,3.15)],[(.62,3.15),(.62,3.75)],[(.62,3.75),(0,3.8)]],GOLD,24)
+    for z in(-1,1): m.cut(.34,.28,RED,n=8,M=rot(ax=z*90),t=(0,3.45,z*.6),imp=2);m.cut(.24,.2,RED,n=8,M=rot(ax=z*90),t=(0,-.05,z*.5),imp=2)
+
+@item('ancient_amber','Amber with Ancient Wasp','Amber',"Golden amber with a wasp sealed inside, perfect down to the wings. It is forty million years old and still looks annoyed.",870000,1,1,.2,-15,34)
+def _(m):
+    s=trimesh.creation.icosphere(4,1.);v=np.array(s.vertices);d=1+.16*(noise(v,1.1,3)-.5)*2;P=v*d[:,None]*[2.7,1.5,2.2];n=trimesh.Trimesh(P,s.faces,process=False).vertex_normals;P[:,1]+=1.6
+    el=lambda x,z,cx,cz,a,b,r=0:((np.cos(r)*(x-cx)+np.sin(r)*(z-cz))/a)**2+((-np.sin(r)*(x-cx)+np.cos(r)*(z-cz))/b)**2
+    def amb(c):
+        q=c['Q'];n=noise(q,.8,4);col=lerp((.50,.17,.015),(.96,.58,.09),step(n,.28,.72));h=(q[:,1]-1.6)/1.5;col=col*(.72+.38*np.clip(h,0,1))[:,None];b=noise(q+5,3.2,1)>.82;col=np.where(b[:,None],np.minimum(col*1.45+.05,1),col)
+        if True:
+            x,z=q[:,0]+.1,q[:,2]+.25;top=c['N'][:,1]>.15;ink=0*x
+            for e in(el(x,z,0,.72,.24,.24),el(x,z,0,.28,.33,.32),el(x,z,0,-.45,.30,.52)): ink=np.maximum(ink,1-step(e,.75,1.1))
+            stripe=(np.abs((z/.24)%1-.5)<.16)&(z<-.05)
+            for sg in(-1,1):
+                w=el(x,z,sg*.72,.02,.70,.20,sg*.45);ink=np.maximum(ink,.42*(w<1));ink=np.maximum(ink,.8*(np.abs(w-1)<.12))
+                for k,(ex,ez) in enumerate(((.95,.95),(1.05,.35),(.95,-.55))):
+                    A=np.array([sg*.2,.4-.15*k]);B=np.array([sg*ex,ez+.1]);t=np.clip(((x-A[0])*(B-A)[0]+(z-A[1])*(B-A)[1])/((B-A)@(B-A)),0,1);dd=np.hypot(x-A[0]-t*(B-A)[0],z-A[1]-t*(B-A)[1]+.12*np.sin(t*np.pi));ink=np.maximum(ink,1-step(dd,.02,.055))
+                A=np.array([sg*.1,.9]);B=np.array([sg*.5,1.35]);t=np.clip(((x-A[0])*(B-A)[0]+(z-A[1])*(B-A)[1])/((B-A)@(B-A)),0,1);ink=np.maximum(ink,1-step(np.hypot(x-A[0]-t*(B-A)[0],z-A[1]-t*(B-A)[1]),.015,.045))
+            dark=np.where((stripe&(np.abs(x)<.3))[:,None],(.42,.20,.02),(.07,.03,.01));col=lerp(col,dark,ink*top*.92)
+        return np.clip(col,0,1),.93,.85
+    f=s.faces;fn=trimesh.Trimesh(P,f,process=False).face_normals;k=np.abs(fn*[.7,1.5,.7]).argmax(1)*2+(np.take_along_axis(fn,np.abs(fn*[.7,1.5,.7]).argmax(1)[:,None],1)[:,0]>0)
+    for i in range(6):
+        t=f[k==i];u,inv=np.unique(t,return_inverse=True);p=P[u];q=np.delete(p,i//2,1);lo=q.min(0);sz=np.ptp(q,axis=0);m.add(p,n[u],(q-lo)/sz,inv.reshape(-1,3),amb,*sz,imp=1.4 if i==3 else 1)
+
+@item('sapphire_scarab','Sapphire Scarab','Scarab',"A sapphire scarab from a tomb that was sealed twice. The second seal was the one that carried a warning.",1400000,1,1,.35,-28,44)
+def _(m):
+    def shell(c):
+        q=c['Q'];x,z=q[:,0],q[:,2];n=noise(q,1.1,4);col=lerp((.02,.07,.42),(.10,.34,.88),step(n,.3,.7));g=np.abs(np.sin(np.abs(x)*7))<.10;col=np.where(((np.abs(x)<.045)|(np.abs(z-.75)<.05))[:,None],(.80,.58,.14),col*np.where(g&(z<.7),.6,1)[:,None]);return col,.93,.9
+    s=24;th=np.linspace(0,np.pi/2,14);ph=np.linspace(0,2*np.pi,49);G=np.stack([1.75*np.outer(np.sin(th),np.cos(ph)),.35+1.35*np.outer(np.cos(th),np.ones(49)),2.3*np.outer(np.sin(th),np.sin(ph))],-1);N=norm((G-[0,.35,0])/np.array([1.75,1.35,2.3])**2);m.grid(G,shell,N=N,imp=1.4)
+    m.hull([(a*1.72*np.cos(p),y,a*2.27*np.sin(p)) for p in np.linspace(0,2*np.pi,28,endpoint=False) for y,a in((.1,.94),(.38,1.03))],GOLD)
+    m.sphere(.85,shell,24,M=np.diag([1.15,.8,.75]),t=(0,.7,2.5));
+    for sg in(-1,1):
+        m.sphere(.17,flat((.75,.05,.06),.95,.9),12,t=(sg*.6,.95,2.95));tubeM(m,[(sg*.35,.7,3.0),(sg*.6,.75,3.5),(sg*.25,.7,3.8)],.1,GOLD,5,8)
+        for z,o in((1.7,1.1),(.1,.1),(-1.4,-1.1)): tubeM(m,[(sg*1.4,.4,z),(sg*2.2,.75,z+o*.35),(sg*2.75,.15,z+o*.8),(sg*3.0,.1,z+o*1.25)],np.linspace(.17,.08,16),GOLD,5,8)
+    m.cut(.42,.35,RED,n=10,t=(0,1.72,-.35),imp=2);m.lathe([[(.5,1.6),(.5,1.75),(.4,1.8)]],GOLD,24,t=(0,0,-.35))
+
+@item('fire_opal_egg','Fire Opal Egg','Opal Egg',"An egg carved from a single fire opal and held in golden claws. It is warm, and the jeweler who set it swore that it moved.",3700000,1,2,1.2,-20,12)
+def _(m):
+    def opal(c):
+        q=c['Q'];y=q[:,1]-5.1;a=np.arctan2(q[:,2],q[:,0]);r=np.floor(y/.52);u=(a*8/np.pi+.5*(r%2))%1-.5;v=y/.52-r;d=np.hypot(u*1.15,(v-.95)*.95);sc=step(d,.55,.98);h=noise(q,.8,3)*13+y*.7+r*.4+np.floor(a*8/np.pi+.5*(r%2))*1.9;iri=.5+.5*np.cos(h[:,None]+np.array([0.,1.5,3.6]));col=lerp((.72,.13,.03),(.98,.50,.10),noise(q,.9,3));col=col*.62+iri*np.array([.45,.42,.40]);return np.clip(col*(1.08-.62*sc)[:,None],0,1),.93,.9
+    t=np.linspace(-np.pi/2,np.pi/2,30);R=2.3*np.cos(t)*(1-.13*np.sin(t));m.lathe([np.stack([np.maximum(R,0),5.1+3.1*np.sin(t)],1)],opal,60,imp=1.4)
+    m.lathe([[(0,0),(2.0,0)],spline([(2.0,0),(2.15,.25),(1.9,.5)],5),spline([(1.9,.5),(1.0,.8),(.7,1.3),(1.1,1.8)],6),[(1.1,1.8),(0,1.9)]],GOLD,44)
+    for p,a in ring(5,1,0,.3):
+        f=lambda r,y:(r*np.cos(a),y,r*np.sin(a));tubeM(m,[f(.9,1.6),f(1.75,2.1),f(2.32,3.3),f(2.5,4.6),f(2.3,5.8)],np.concatenate([np.linspace(.24,.2,18),np.linspace(.19,.06,11)]),GOLD,7,10);m.cut(.2,.18,RED,n=6,M=outward(a,-25),t=f(1.95,.32),imp=1.6)
+
+@item('sovereign_scepter',"Sovereign's Scepter",'Scepter',"The scepter of a ruling house, solid gold from end to end. Whoever holds it gets to make the rules, at least until the extract.",4700000,1,3,1.9,-15,8,0)
+def _(m):
+    m.lathe([spline([(0,0),(.55,.1),(.75,.6),(.5,1.1),(.35,1.4)],7),spline([(.35,1.4),(.55,1.6),(.35,1.8)],5),[(.35,1.8),(.35,12.5)],spline([(.35,12.5),(.6,12.7),(.8,13.1),(.5,13.5),(.4,13.8)],6)],GOLD,32)
+    for i in range(3):
+        t=np.linspace(0,1,60);a=t*4*2*np.pi+i*2*np.pi/3;m.tube(np.stack([.38*np.cos(a),2.0+4.2*t,.38*np.sin(a)],1),.08,OLDG,6)
+    for y in(6.5,9.2,12.2): m.torus(.42,.14,GOLD,28,10,t=(0,y,0))
+    def velv(c):n=noise(c['Q'],5,3);return lerp((.16,.01,.03),(.42,.02,.07),n),.12,.1
+    m.lathe([[(.41,6.7),(.41,9.0)]],velv,28)
+    m.sphere(1.55,lambda c:(lambda n:(lerp((.03,.05,.30),(.10,.22,.70),step(n,.3,.7)),.93,.9))(noise(c['Q'],.9,4)),32,t=(0,15.3,0),imp=1.3)
+    for ay in(0,90): 
+        t=np.linspace(0,2*np.pi,49)[:-1];m.tube(np.stack([1.62*np.cos(t),15.3+1.62*np.sin(t),0*t],1)@rot(ay=ay+20).T,.13,GOLD,10,True)
+    m.torus(1.62,.14,GOLD,48,10,t=(0,15.3,0))
+    for p,a in ring(8,1.72,15.3): m.cut(.2,.18,RED if int(round(a*4/np.pi))%2 else WHT,n=6,M=outward(a),t=p,imp=1.7)
+    m.lathe([spline([(.25,16.85),(.5,17.05),(.25,17.3)],5)],GOLD,24);m.cut(.62,.75,RED,n=8,M=rot(ax=0),t=(0,17.9,0),imp=2)
+
+@item('winter_star','The Winter Star Diamond','Winter Star',"A blue-white diamond with no recorded sale, because every owner lost it instead. It is the most valuable thing you will ever carry out of a raid.",9500000,1,1,.2,-16,30)
+def _(m):
+    m.lathe([[(0,0),(1.9,0)],spline([(1.9,0),(2.05,.2),(1.85,.42)],5),spline([(1.85,.42),(1.0,.65),(.55,1.1),(.62,1.5)],6),[(.62,1.5),(0,1.55)]],PLAT,44)
+    ICE=(.62,.22,.07);m.cut(2.15,1.95,ICE,n=12,t=(0,3.35,0),imp=1.5)
+    for p,a in ring(6,1,0,.5):
+        f=lambda r,y:(r*np.cos(a),y,r*np.sin(a));tubeM(m,[f(.5,1.3),f(1.1,1.75),f(1.85,2.7),f(2.28,3.4),f(2.0,3.72)],np.linspace(.16,.09,29),PLAT,7,10)
+    for p,a in ring(12,1.95,.21): m.cut(.15,.14,(1.6,.7,.08),n=6,M=outward(a),t=p,imp=1.6)
+
+# ================= expansion: tech =================
+OLIVE=metal((.20,.23,.15),.8,1.,.3,.25,.02);RUB=metal((.06,.06,.065),.9,2.,.25,.2,.02)
+@item('battery_array','Solid-State Battery Array','Battery',"A prototype battery that charges in nine seconds and lasts for nine years. The oil company that bought the patent would like it back.",360000,1,1,.9,-28,34)
+def _(m):
+    m.box(6.2,.5,4.6,RUB,.12,t=(0,.25,0));m.box(6.2,.45,4.6,RUB,.12,t=(0,4.4,0))
+    def cell(c):
+        q=c['Q'];y=q[:,1];col=lerp((.05,.30,.22),(.08,.46,.33),noise(q,1));col=np.where((y>3.2)[:,None],(.70,.72,.74),col);k=np.abs(y-2.9)<.07;col=np.where(k[:,None],(.95,.80,.10),col);return col,.7,.5
+    for x in(-2.0,0,2.0):
+        for z in(-1.2,1.2): m.lathe([[(.92,.5),(.92,4.2)]],cell,28,t=(x,0,z))
+    for x in(-3.0,3.0):
+        for z in(-2.2,2.2): m.box(.3,4.2,.3,STEEL,.05,t=(x,2.3,z))
+    def top(c):
+        x,z=c['Q'][:,0],c['Q'][:,2];col,g,s=PCB(c);b=(np.abs(z)<.35)&(np.abs(x)<2.2);i=np.floor((x+2.2)/.88);on=b&(((x+2.2)/.88)%1<.75);col=np.where(on[:,None]&(i<4)[:,None],(.20,.95,.45),np.where(on[:,None],(.10,.18,.14),col));return col,.7,.5
+    m.box(5.2,.14,3.6,top,.03,t=(0,4.68,0),imp=1.4)
+    for x,cc in((-1.9,(.75,.07,.06)),(1.9,(.04,.04,.05))): m.cyl(.36,4.7,5.2,COPPER,18,t=(x,0,-1.25));m.torus(.42,.12,flat(cc),24,8,t=(x,4.82,-1.25))
+
+@item('field_radio','Encrypted Field Transceiver','Fieldcom',"A military radio that hops channels a thousand times a second. The last message on it is still waiting for an answer.",430000,1,2,1.3,-26,16)
+def _(m):
+    m.box(4.6,7.2,2.2,OLIVE,.28,t=(0,3.6,0),imp=1.1)
+    for y in(.35,6.85): m.box(4.85,.6,2.45,RUB,.15,t=(0,y,0))
+    tx=text([(.05,.0,'',.1),(.5,.24,'CH 0417  ENC',.17),(.5,.52,'148.250',.32),(.5,.82,'NO REPLY',.15)],0,512,256)
+    def scr(c):
+        q=c['Q'];col=np.tile((.03,.12,.07),(len(q),1)).astype(float)
+        if c['N'][0][2]<-.9:t=sample(tx,.5+q[:,0]/3.0,.5-q[:,1]/1.5);col=lerp(col,np.tile((.45,1.,.55),(len(q),1)),t);col=col*(.85+.15*(np.abs((q[:,1]/.06)%1-.5)>.2))[:,None]
+        return col,.9,.6
+    m.box(3.5,2.0,.2,BLACK,.05,t=(0,5.3,-1.12));m.box(3.1,1.6,.2,scr,.03,t=(0,5.3,-1.18),imp=2)
+    for r in range(4):
+        for k in range(3):
+            lb='123456789*0#'[r*3+k];ti=text([(.5,.5,lb,.8)],0,96,64)
+            def key(c,ti=ti):
+                q=c['Q'];col=np.tile((.12,.12,.12),(len(q),1)).astype(float)
+                if c['N'][0][2]<-.9: col=lerp(col,np.tile((.85,.85,.75),(len(q),1)),sample(ti,.5+q[:,0]/.8,.5-q[:,1]/.5))
+                return col,.4,.3
+            m.box(.85,.52,.25,key,.06,t=(-1.05+k*1.05,3.6-r*.72,-1.15),imp=1.3)
+    m.cyl(.32,7.1,7.7,STEEL,18,t=(-1.6,0,0));m.tube(np.stack([[-1.6]*2,[7.6,12.0],[0]*2],1),.17,RUB,12);m.sphere(.24,RUB,12,t=(-1.6,12.0,0))
+    for x in(0,1.4): m.cyl(.45,7.1,7.75,RUB,14,t=(x,0,0));m.box(.08,.05,.4,flat((.9,.9,.85)),.01,t=(x,7.77,-.15))
+    m.box(.2,1.3,1.0,flat((.70,.28,.04)),.06,t=(-2.38,4.9,0))
+
+@item('thermal_sensor','Thermal Targeting Sensor','ThermSensor',"The eye out of an attack helicopter, still sealed in its housing. It can see a warm engine from eleven kilometers away.",550000,1,1,1.6,-38,20)
+def _(m):
+    M=rot(ax=-90)
+    m.lathe([[(0,-2.6),(2.1,-2.6)],[(2.1,-2.6),(2.3,-2.4),(2.3,1.6),(2.1,1.8)],[(2.1,1.8),(2.0,1.8)],[(2.0,1.8),(2.0,2.6)],[(2.0,2.6),(2.25,2.7),(2.25,3.3),(2.05,3.4)],[(2.05,3.4),(1.75,3.4)],[(1.75,3.4),(1.7,2.9)]],DARK,48,M=M,t=(0,2.9,0))
+    def lens(c):
+        q=c['Q'];r=np.hypot(q[:,0],q[:,2]);a=np.arctan2(q[:,2],q[:,0]);col=lerp((.30,.03,.10),(.95,.42,.05),step(r,.1,1.6));h=np.exp(-((q[:,0]+.6)**2+(q[:,2]-.7)**2)/.12)+.5*np.exp(-((q[:,0]-.7)**2+(q[:,2]+.7)**2)/.05);v=.5+.5*np.sin(r*5+a);return np.clip(lerp(col,np.tile((.30,.12,.55),(len(r),1)),v*.45)+h[:,None]*.6,0,1),.95,.95
+    m.lathe([spline([(1.7,2.9),(1.2,3.12),(.6,3.24),(0,3.28)],6)],lens,44,M=M,t=(0,2.9,0),imp=1.8)
+    for y in(-1.8,-1.2,-.6): m.torus(2.32,.13,STEEL,48,8,M=M,t=(0,2.9,-y*-1))
+    m.box(3.4,.5,3.6,STEEL,.08,t=(0,.25,.2));m.box(1.6,.8,2.4,DARK,.1,t=(0,.7,.2))
+    for x in(-1.3,1.3):
+        for z in(-1.2,1.6): m.cyl(.22,.45,.62,GOLD,6,t=(x,0,z))
+    def lab(c):
+        q=c['Q'];col=np.tile((.78,.66,.08),(len(q),1)).astype(float);k=(np.abs((q[:,2]/.18)%1-.5)<.22)&(np.abs(q[:,0])<.32);col[k]=(.05,.05,.05);return col,.4,.3
+    m.box(.9,.08,1.5,lab,.02,t=(0,5.22,.5),imp=1.5);tubeM(m,[(0,3.4,2.6),(0,3.6,3.5),(.9,2.4,4.0),(1.3,.6,3.4),(1.0,.4,2.2)],.24,RUB,8,12);m.cyl(.5,2.4,2.9,GOLD,16,M=rot(ax=90),t=(0,3.4,0))
+
+@item('silicon_wafer','Etched Silicon Wafer','Wafer',"A finished wafer from a chip plant that no longer exists. Each square is a processor two generations ahead of anything in the stores.",620000,1,1,.1,-20,48)
+def _(m):
+    def waf(c):
+        q=c['Q'];x,z=q[:,0],q[:,2];r=np.hypot(x,z);p=.62;gx,gz=(x/p)%1,(z/p)%1;st=(gx<.07)|(gz<.07);ix,iz=np.floor(x/p),np.floor(z/p);full=(np.hypot((ix+.5)*p,(iz+.5)*p)<2.85);h=x*.75+z*.45+.8*np.sin(z*.6);iri=.5+.45*np.cos(h[:,None]*1.6+np.array([0,2.1,4.2]));blk=np.where((gx>.12)&(gx<.5)&(gz>.12)&(gz<.6),.78,np.where((gx>.55)&(gz>.55),1.15,.95));col=iri*.62*blk[:,None]+.10;col=np.where(st[:,None]|~full[:,None],np.array([.42,.43,.47])*(.9+.2*iri[:,:1]),col);return np.clip(col,0,1),.95,.95
+    m.lathe([[(0,.42),(3.2,.42)],[(3.2,.42),(3.25,.47),(3.2,.52)],[(3.2,.52),(0,.52)][::1]],waf,64,imp=1.5)
+    m.lathe([[(3.25,0),(3.9,0)],[(3.9,0),(4.0,.12),(4.0,.75),(3.9,.87)],[(3.9,.87),(3.35,.87)],[(3.35,.87),(3.25,.6),(3.25,0)]],RUB,64)
+    for p,a in ring(6,3.42,.62): m.box(.5,.16,.35,GOLD,.04,M=rot(ay=-np.degrees(a)),t=(p[0]*.97,.62,p[2]*.97))
+    tx=text([(.5,.5,'LOT 77-A',.75)],0,256,64)
+    def tag(c):q=c['Q'];t=sample(tx,.5+q[:,0]/1.7,.5-q[:,2]/.42) if c['N'][0][1]>.9 else 0*q[:,0];return lerp(np.tile((.85,.85,.82),(len(q),1)),np.tile((.05,.05,.05),(len(q),1)),t),.4,.3
+    m.box(1.8,.08,.46,tag,.02,t=(0,.9,-3.63),imp=2)
+
+@item('cyberdeck','Rugged Cyberdeck Terminal','Cyberdeck',"A homemade hacking terminal in a combat case. The owner left a session open, and it is connected to something large.",990000,2,2,2.6,-24,30)
+def _(m):
+    m.box(10,1.3,6.6,OLIVE,.25,t=(0,.65,0));
+    for x in(-4.8,4.8):
+        for z in(-3.1,3.1): m.box(1.0,1.5,1.0,RUB,.2,t=(x,.7,z))
+    m.box(9.0,.12,5.4,BLACK,.03,t=(0,1.32,0))
+    g=np.random.default_rng(3)
+    for r in range(5):
+        for k in range(13):
+            if r==4 and 3<k<9:continue
+            col=(.62,.22,.04) if(r,k)in((0,0),(2,12),(4,12)) else (.17,.18,.19);m.box(.52,.24,.52,flat(col,.35,.3),.07,t=(-3.75+k*.62,1.48,1.55-r*.66),imp=.6)
+    m.box(3.0,.24,.52,flat((.17,.18,.19),.35,.3),.07,t=(-.03,1.48,-1.09));m.cyl(.32,1.35,1.75,flat((.75,.08,.05),.7,.5),20,t=(4.2,0,.8),bev=.1)
+    M=rot(ax=18);t0=(0,1.3,2.9);m.box(10,5.8,.7,OLIVE,.25,M=M,t=np.array(t0)+M@[0,3.0,.2])
+    lines=['> uplink ..... OK','> bypass layer 7','  [########--] 82%','> 14 nodes found','> trace: none','> _']
+    from PIL import ImageFont;tx=text([(.33,.12+.155*i,s,.092) for i,s in enumerate(lines)],0,1024,512,'DejaVuSansMono-Bold')
+    def scr(c):
+        q=c['Q'];x,y=q[:,0],q[:,1];col=np.tile((.012,.05,.06),(len(q),1)).astype(float)
+        if c['N'][0][2]<-.9:
+            t=sample(tx,.5+x/8.4,.5-y/4.4);col=lerp(col,np.tile((.25,.95,.75),(len(q),1)),t);gx=(x-1.2)/2.6;gy=(y+.2)/2.6;ins=(gx>0)&(gx<1)&(np.abs(gy)<.55);w=np.abs(gy-.32*np.sin(gx*9)*np.exp(-gx))<.014;gr=(np.abs((gx*6)%1-.5)>.47)|(np.abs((gy*6)%1-.5)>.47);col=np.where((ins&gr)[:,None],(.03,.22,.24),col);col=np.where((ins&w)[:,None],(1.,.55,.12),col)
+        return col,.92,.6
+    m.box(8.8,4.7,.12,BLACK,.03,M=M,t=np.array(t0)+M@[0,3.0,-.2]);m.box(8.4,4.4,.12,scr,.02,M=M,t=np.array(t0)+M@[0,3.0,-.25],imp=1.6)
+    for x in(-3.6,3.6): m.tube(np.array([[x-.7,1.35,2.95],[x+.7,1.35,2.95]]),.26,STEEL,12)
+    for x in(-4.4,-3.8): m.tube(np.array(t0)+(np.array([[x,5.7,.3],[x,8.2,.3]])@M.T),.12,RUB,10)
+
+@item('recon_drone','Phantom Recon Drone','ReconDrone',"A silent recon drone with a military camera and no serial number. Its memory card holds nine hours of footage of your hideout.",1350000,2,2,1.1,-30,34)
+def _(m):
+    m.hull([(sx*x,y,sz*z) for sx in(-1,1) for sz in(-1,1) for x,y,z in((1.5,1.6,2.6),(1.9,2.1,2.2),(1.2,2.9,1.8),(1.7,1.6,2.2),(1.9,2.1,1.4))],DARK,imp=1.3)
+    m.box(1.5,.12,2.0,glow((.95,.30,.05),2),.04,t=(0,2.93,0),imp=1.3)
+    for sx in(-1,1):
+        for sz in(-1,1):
+            c=np.array([sx*4.3,2.5,sz*4.1]);m.tube(np.array([[sx*1.2,2.1,sz*1.4],c]),np.array([[.42,.26],[.28,.2]]),STEEL,12);m.cyl(.62,2.1,3.05,DARK,22,t=(c[0],0,c[2]));m.cyl(.2,3.05,3.3,GOLD,12,t=(c[0],0,c[2]))
+            m.torus(2.35,.13,RUB,44,8,t=(c[0],2.95,c[2]));
+            for k in range(3): a=k*np.pi/3+.4*sx;d=np.array([np.cos(a),0,np.sin(a)]);m.tube(np.array([[c[0],2.4,c[2]],[c[0],2.9,c[2]]]) if 0 else np.array([c+[0,-.1,0],c+d*2.33+[0,.42,0]]),.07,RUB,6)
+            for b in(0,1):
+                a=.7*sx+.5*sz+b*np.pi;d=np.array([np.cos(a),0,np.sin(a)]);e=np.array([-d[2],0,d[0]]);o=np.array([c[0],3.25,c[2]]);m.hull([o+d*.1+e*.12,o+d*.1-e*.12,o+d*.9+e*.27+[0,.05,0],o+d*.9-e*.2,o+d*2.1+e*.12+[0,.03,0],o+d*2.1-e*.08,o+d*.9+[0,.10,0],o+d*2.1+[0,.06,0],o+d*.1+[0,.08,0]],flat((.24,.25,.27),.7,.5))
+            m.tube(np.array([[c[0],2.1,c[2]],[c[0],.9,c[2]]]),.13,RUB,8);m.sphere(.17,flat((.9,.08,.06) if sz>0 else (.1,.85,.3),.8,.6),10,t=(c[0],2.0,c[2]-.62))
+    m.sphere(.95,DARK,28,t=(0,1.25,-2.0));m.cyl(.55,.55,1.05,STEEL,24,M=rot(ax=-90),t=(0,1.2,-2.0));L=lambda c:(lambda r:(lerp((.02,.03,.06),(.12,.30,.62),step(r,.1,.42)),.95,.95))(np.hypot(c['Q'][:,0],c['Q'][:,2]))
+    m.lathe([spline([(.44,1.07),(.25,1.15),(0,1.18)],5)],L,24,M=rot(ax=-90),t=(0,1.2,-2.0),imp=2.5)
+
+@item('guidance_core','Satellite Guidance Core','SatCore',"The navigation core of a spy satellite, wrapped in gold foil. It came down in the wrong country, and everyone has noticed.",2450000,2,2,4.,-30,24)
+def _(m):
+    def foil(c):
+        q=c['Q'];e=.12;g=noise(q*[1,1.3,1],1.0,3)-noise(q*[1,1.3,1]+[e,e,e],1.0,3);g2=noise(q+9,2.4,2)-noise(q+9+[e,-e,e],2.4,2);col=lerp((.55,.31,.05),(1.,.78,.28),step(g*4+g2*2.2+.5,.12,.88));return col,.75,.85
+    m.box(5.4,5.4,5.4,foil,.25,t=(0,4.0,0),imp=1.3)
+    for x in(-1,1):
+        for z in(-1,1): m.box(.5,6.0,.5,SILV,.08,t=(x*2.7,4.0,z*2.7));m.tube(np.array([[x*2.7,1.2,z*2.7],[x*3.3,0.1,z*3.3]]),.2,STEEL,10);m.cyl(.45,0,.18,STEEL,16,t=(x*3.3,0,z*3.3))
+    def sol(c):
+        q=c['Q'];x,y=q[:,0],q[:,1];col=lerp((.03,.05,.22),(.06,.12,.42),noise(q,1.2));k=(np.abs((x/.7)%1-.5)>.455)|(np.abs((y/.7)%1-.5)>.455)
+        if abs(c['N'][0][2])>.9: col=np.where(k[:,None],(.66,.68,.72),col)
+        return col,.92,.8
+    for s in(-1,1): m.tube(np.array([[s*2.7,4.3,0],[s*3.8,4.3,0]]),.22,STEEL,10);m.box(3.5,4.9,.16,sol,.03,M=rot(ax=-12),t=(s*5.5,4.3,0),imp=1.1);m.box(3.7,.18,.24,SILV,.03,M=rot(ax=-12),t=(s*5.5,4.3+2.45,-.5));m.box(3.7,.18,.24,SILV,.03,M=rot(ax=-12),t=(s*5.5,4.3-2.45,.5))
+    D=rot(ax=-28,ay=12);t=(0,7.6,0);pr=spline([(0,0),(.9,.12),(1.7,.5),(2.35,1.1)],6);m.lathe([pr],WHTM,44,M=D,t=t);m.lathe([[(2.35,1.1),(2.42,1.2),(2.3,1.2)]],SILV,44,M=D,t=t);m.lathe([(pr+[-.02,.08])[::-1]*[1,1]],WHTM,44,M=D,t=t)
+    for p,a in ring(3,1.6,.55): m.tube(np.array([p,[0,1.9,0]])@D.T+t,.05,STEEL,6)
+    m.sphere(.25,GOLD,14,t=D@[0,1.95,0]+t);m.cyl(.5,6.6,7.7,STEEL,18)
+    def port(c):q=c['Q'];r=np.hypot(q[:,0],q[:,2]);return np.where((r<.55)[:,None],(.05,.45,.60),(.06,.06,.07))*(1-.6*(np.abs(r-.35)<.05))[:,None],.93,.9
+    m.cyl(.95,2.65,3.0,SILV,28,M=rot(ax=-90),t=(0,4.4,0));m.lathe([[(.75,3.01),(0,3.01)]],port,28,M=rot(ax=-90),t=(0,4.4,0),imp=2)
+def WHTM(c):return lerp((.74,.75,.77),(.90,.91,.92),noise(c['Q'],1.)),.6,.5
+
+@item('neural_headset','Neural Interface Headset','NeuroLink',"A headset that reads thoughts before you finish having them. The test subjects all described the same dream.",3450000,2,2,.7,-34,18)
+def _(m):
+    a=np.linspace(-.25,np.pi+.25,44);P=np.stack([4.3*np.cos(a),4.2+4.6*np.sin(a),0*a],1);m.tube(P,np.stack([np.full(44,.22),np.full(44,.75)],1),WHTM,18,imp=1.2);m.tube(P*[.955,1,1]+[0,.15*0,0],np.stack([np.full(44,.14),np.full(44,.55)],1),RUB,14)
+    for s in(-1,1):
+        M=rot(az=-s*90);t=(s*4.25,2.9,0);m.lathe([[(0,-.55),(1.5,-.55)],spline([(1.5,-.55),(1.75,-.2),(1.7,.35),(1.4,.7)],6),[(1.4,.7),(0,.78)]],WHTM,40,M=M,t=t);m.torus(1.25,.42,RUB,36,12,M=M,t=(s*3.55,2.9,0))
+        def ringm(c):q=c['Q'];r=np.hypot(q[:,0],q[:,2]);k=(np.abs(r-.85)<.10)|(r<.28);an=np.arctan2(q[:,2],q[:,0]);d=(np.abs((an*4/np.pi)%1-.5)<.10)&(r<.85)&(r>.28);return np.where((k|d)[:,None],(.35,.80,1.),(.07,.08,.10)),.92,.8
+        m.lathe([[(1.15,.79),(0,.82)]],ringm,40,M=M,t=t,imp=2.2)
+    for i,(x,z) in enumerate(((-2.6,-1.5),(0,-1.9),(2.6,-1.5),(-2.6,1.5),(0,1.9),(2.6,1.5))):
+        y=4.2+4.6*np.sqrt(max(0,1-(x/4.3)**2));tubeM(m,[(x,y,0),(x,y+.1,z*.45),(x*.97,y-.35,z*.9),(x*.92,y-1.1,z)],.12,STEEL,6,8);m.lathe([[(0,-.12),(.42,-.12)],[(.42,-.12),(.42,.12)],[(.42,.12),(0,.12)]],GOLD,18,M=rot(ax=60*np.sign(z)),t=(x*.92,y-1.15,z))
+    tubeM(m,[(-4.4,2.2,-1.2),(-4.2,1.4,-2.8),(-2.8,1.0,-4.0),(-1.6,1.1,-4.4)],.16,STEEL,8,10);m.sphere(.38,RUB,14,t=(-1.5,1.12,-4.42));m.box(2.2,.16,.55,glow((.30,.75,1.)),.05,t=(0,9.0,0),imp=1.6)
+
+@item('bionic_hand','Military Bionic Hand','BionicHand',"A combat prosthetic with a grip that can crush an engine block. It still twitches now and then, even with no power connected.",4500000,1,2,1.5,-18,10)
+def _(m):
+    m.lathe([[(0,0),(1.55,0)],[(1.55,0),(1.7,.2),(1.7,1.1),(1.5,1.3)],[(1.5,1.3),(1.25,1.4)],[(1.25,1.4),(1.25,2.2)]],DARK,40);m.lathe([[(1.72,.5),(1.72,.8)]],glow((.95,.12,.08)),40)
+    for k in(0,1,2): m.torus(1.27,.1,STEEL,36,8,t=(0,1.55+k*.25,0))
+    m.hull([(sx*x,y,sz*z) for sx in(-1,1) for sz in(-1,1) for x,y,z in((1.2,2.2,.62),(1.85,3.6,.62),(1.95,5.1,.55),(1.35,2.4,.35),(2.05,4.4,.35))],WHTM,imp=1.2)
+    m.box(2.3,1.9,.25,DARK,.12,t=(0,3.9,-.66));m.lathe([[(.62,0),(.62,.16)],[(.62,.16),(.48,.18)]],STEEL,28,M=rot(ax=-90),t=(0,3.9,-.76));m.lathe([[(.48,.12),(0,.14)]],glow((.95,.12,.08)),28,M=rot(ax=-90),t=(0,3.9,-.76),imp=2)
+    def finger(b,az,curl,L,w=.38):
+        p=np.array(b,float);ax=0
+        for i,l in enumerate(L):
+            ax-=curl[i];M=rot(az=az)@rot(ax=ax);d=M@np.array([0,1.,0]);side=M@np.array([1.,0,0]);m.tube(np.array([p-side*w*1.12,p+side*w*1.12]),w*.78,STEEL,14);k=w*(1-.1*i);m.box(k*2,l-.38,k*1.9,WHTM if i<2 else RUB,.12,M=M,t=p+d*l*.52);m.box(k*.5,l*.5,.1,GOLD if i==0 else DARK,.03,M=M,t=p+d*l*.52+M@np.array([0,0,-k*.98]),imp=.8);p=p+d*l
+    for b,az,L in(((-1.45,5.35,0),7,(1.35,1.0,.85)),((-.5,5.5,0),2,(1.55,1.15,.9)),((.5,5.45,0),-3,(1.45,1.05,.88)),((1.45,5.2,0),-9,(1.15,.85,.75))): finger(b,az,(8,20,18),L)
+    finger((-1.95,3.3,-.15),46,(18,16,14),(1.25,1.0,.8),.42)
+    for x in(-.9,0,.9): tubeM(m,[(x*.9,1.6,1.2),(x*1.3,2.8,1.0),(x*1.2,4.2,.8),(x*1.1,5.2,.35)],.11,flat((.62,.05,.04) if x else (.08,.20,.55)),7,8)
+
+@item('antimatter_trap','Antimatter Containment Trap','Antimatter',"A magnetic bottle holding less than a gram of antimatter. If it ever switches off, there will be nobody left to file the complaint.",9800000,2,2,5.5,-24,18)
+def _(m):
+    m.lathe([[(0,0),(4.6,0)],[(4.6,0),(4.8,.25),(4.8,.8),(4.5,1.1)],[(4.5,1.1),(2.2,1.3)],[(2.2,1.3),(0,1.3)]],DARK,56)
+    m.lathe([[(4.82,.4),(4.82,.65)]],glow((.62,.18,.95)),56)
+    C=np.array([0,6.6,0])
+    def core(c):
+        N=c['N'];n=noise(N*1.0,2.3,4);v=1-step(np.abs(n-.5),0,.07);return np.clip(lerp((.40,.08,.80),(.80,.45,1.),step(n,.3,.7))+v[:,None]*[.5,.5,.4],0,1)/(.4+.6*c['ao'])[:,None],.95,.9
+    m.sphere(1.35,core,36,t=C,imp=1.6)
+    for ay,ax,R in((0,90,3.9),(60,90,3.9),(120,90,3.9)):
+        t=np.arange(72)/72*2*np.pi;P=np.stack([R*np.cos(t),R*np.sin(t),0*t],1)@rot(ay=ay).T+C;m.tube(P,.30,STEEL,12,True)
+        for k in range(10):
+            b=(k+.5)/10*2*np.pi
+            if abs(np.cos(b))<.35:continue
+            s=np.linspace(b-.13,b+.13,8);m.tube(np.stack([R*np.cos(s),R*np.sin(s),0*s],1)@rot(ay=ay).T+C,.46,COPPER if k%2 else GOLD,14)
+    m.torus(3.95,.34,DARK,72,12,t=C)
+    for p,a in ring(12,3.95,6.6,.5): m.sphere(.2,glow((.62,.18,.95)),10,t=p*[1.09,1,1.09])
+    for s in(-1,1): m.lathe([[(1.0,s*4.5+0),(.95,s*3.2)][::s],[(.95,s*3.2),(.35,s*1.9)][::s],[(.35,s*1.9),(0,s*1.85)][::s]],SILV,32,t=C);m.torus(.98,.14,GOLD,32,8,t=C+[0,s*3.3,0])
+    m.cyl(1.25,1.2,2.4,STEEL,32);m.cyl(1.25,10.7,11.4,STEEL,32);m.lathe([[(.7,11.42),(0,11.42)]],glow((.62,.18,.95)),24,imp=1.5)
+    for p,a in ring(4,3.6,0,.5): m.box(1.1,.55,1.5,STEEL,.1,M=rot(ay=90-np.degrees(a)),t=(p[0],1.35,p[2]));m.box(.7,.1,.5,flat((.90,.70,.05)),.02,M=rot(ay=90-np.degrees(a)),t=(p[0],1.66,p[2]))
+
+# ================= rarity =================
+RARITY=dict(
+ Common='admirals_compass golden_king gilded_watch black_pearls sunken_coins battery_array field_radio thermal_sensor',
+ Uncommon='ruby_hourglass star_iron blood_signet moon_vase damascus_dagger ancient_amber photonic_memory silicon_wafer cyberdeck',
+ Rare='platinum_ingot jeweled_chalice emerald_monolith jade_bi_disc neural_core sapphire_scarab holo_cube helix_accelerator recon_drone guidance_core',
+ Epic='black_vault_drive bio_sample fusion_cell fire_opal_egg sovereign_scepter server_blade neural_headset bionic_hand',
+ Legendary='celestial_sphere crimson_crown winter_star quantum_core antimatter_trap')
+for _k,_v in RARITY.items():
+    for _i in _v.split(): next(x for x in I if x['key']==_i)['rarity']=_k
+TECH=set('photonic_memory holo_cube helix_accelerator server_blade quantum_core battery_array field_radio thermal_sensor silicon_wafer cyberdeck recon_drone guidance_core neural_headset bionic_hand antimatter_trap'.split())
+assert len(I)==40 and all('rarity' in x for x in I) and sum(len(v.split()) for v in RARITY.values())==40

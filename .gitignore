@@ -1,0 +1,16 @@
+# .NET build output
+bin/
+obj/
+
+# Model tool output
+__pycache__/
+*.pkl
+*.bundle
+model-tools/bundles/
+model-tools/sheet.png
+model-tools/bundle_sheet.png
+
+# Editors
+.vs/
+.vscode/
+*.user

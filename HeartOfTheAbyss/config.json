@@ -1,0 +1,15 @@
+{
+  // Handbook value in roubles. Traders pay a percentage of this (Therapist about 63%).
+  "handbookPrice": 3000000,
+
+  // Flea market reference price in roubles.
+  "fleaPrice": 3200000,
+
+  // Chance (percent) per item rolled in a container that can already hold jewelry, such as safes.
+  // 0 turns container spawns off.
+  "containerChancePercent": 0.1,
+
+  // Chance (percent) each time a loose jewelry spawn point produces an item.
+  // 0 turns loose spawns off.
+  "looseChancePercent": 0.3
+}
