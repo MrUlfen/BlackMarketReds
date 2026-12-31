@@ -629,3 +629,273 @@ for _k,_v in RARITY.items():
     for _i in _v.split(): next(x for x in I if x['key']==_i)['rarity']=_k
 TECH=set('photonic_memory holo_cube helix_accelerator server_blade quantum_core battery_array field_radio thermal_sensor silicon_wafer cyberdeck recon_drone guidance_core neural_headset bionic_hand antimatter_trap'.split())
 assert len(I)==40 and all('rarity' in x for x in I) and sum(len(v.split()) for v in RARITY.values())==40
+
+# ================= Tarkov pack: worn documents, folders and coins =================
+def aged(mat,amt=1.,sat=.85,dirt=(.10,.075,.05),scr=1.):
+    def m(c):
+        col,g,s=mat(c);P=c['P'];col=np.asarray(col)*np.ones((len(P),3));g=g*np.ones(len(P));s=s*np.ones(len(P));L=col.mean(1,keepdims=True);col=L+(col-L)*sat
+        n=noise(P,.55,5);n2=noise(P+40,2.6,4);gr=np.clip(step(n*.6+n2*.4,.46,.68)*.5+(1-step(c['ao'],.3,.8))*.7,0,1)*amt;col=lerp(col,np.array(dirt)*(.7+.6*n2)[:,None],gr*.75);k=np.zeros(len(P))
+        for i,v in enumerate(((1,.25,.3),(-.35,.2,1),(.6,.9,-.5))):
+            w=np.abs(((P@norm(np.array(v,float))*2.3+noise(P,.25,2)*3)%1)-.5);k=np.maximum(k,(w<.012+.010*n2)*(noise(P+i*13,1.1,2)>.56))
+        return np.clip(col+(.07*k*scr*(g>.2))[:,None],0,1),g*(1-.5*gr),s*(1-.55*gr)
+    return m
+def worn(m,**k):
+    for p in m.parts:
+        if p['gem'] is None:p['mat']=aged(p['mat'],**k)
+def page(W,H,draw,bg=(222,214,188)):
+    im=Image.new('RGB',(W,H),bg);d=ImageDraw.Draw(im);import glob
+    def F(s,mono=False,bold=True):return ImageFont.truetype(glob.glob('/usr/share/fonts/**/DejaVuSans'+('Mono' if mono else '')+('-Bold' if bold else '')+'.ttf',recursive=True)[0],int(s))
+    draw(im,d,F);return np.asarray(im)/255.
+def lines(d,x0,x1,y,n,dy,col=(60,56,52),seed=1,w=5):
+    r=np.random.default_rng(seed)
+    for i in range(n):
+        x=x0;end=x1-(r.uniform(.1,.6)*(x1-x0) if i%6==5 else r.uniform(0,.05)*(x1-x0))
+        while x<end:
+            l=r.uniform(14,58);d.rectangle([x,y,min(x+l,end),y+w],fill=col);x+=l+9
+        y+=dy
+    return y
+def stamp(im,t,xy,s,col,ang,F,box=True):
+    f=F(s);w=int(f.getlength(t))+44;h=int(s*1.7);l=Image.new('L',(w,h));q=ImageDraw.Draw(l);q.text((w/2,h/2),t,font=f,fill=215,anchor='mm')
+    if box:q.rectangle([4,4,w-5,h-5],outline=215,width=7)
+    a=np.asarray(l)*(.45+.55*(np.random.default_rng(3).random((h//6+1,w//6+1)).repeat(6,0).repeat(6,1)[:h,:w]>.22));l=Image.fromarray(a.astype('u1')).rotate(ang,expand=True,resample=Image.BICUBIC);im.paste(Image.new('RGB',l.size,col),(int(xy[0]-l.width/2),int(xy[1]-l.height/2)),l)
+def shot(img,sx,sz,edge=(.78,.74,.62),face=1,gl=.15,sp=.1,stain=.45,sg=1):
+    H,W=img.shape[:2]
+    def m(c):
+        q=c['Q'];n=noise(q,1.6,4);ax=2 if face==1 else 1
+        if c['N'][0][face]*sg>.8 or (face==2 and c['N'][0][2]<-.8):
+            x=np.clip(((.5+q[:,0]/sx)*W).astype(int),0,W-1);y=np.clip(((.5-q[:,ax]/sz)*H).astype(int),0,H-1);col=img[y,x]*(.86+.22*n)[:,None]
+        else:
+            e=np.array(edge)*(.8+.35*n)[:,None];col=e*(.82+.18*(np.abs((q[:,1]/.05)%1-.5)>.2))[:,None] if abs(c['N'][0][1])<.5 else e
+        return lerp(col,np.tile((.40,.30,.17),(len(q),1)),stain*step(noise(q+9,.75,3),.56,.72)),gl,sp
+    return m
+def sheet(m,sx,sz,y,img,rotY=0,t=(0,0),imp=1.3,th=.03,**k): m.box(sx,th,sz,shot(img,sx,sz,**k),.008,M=rot(ay=rotY),t=(t[0],y,t[1]),imp=imp)
+def leather(a,b,gl=.35):
+    def m(c):n=noise(c['Q'],1.2,4);g=noise(c['Q'],9,2);return lerp(a,b,n)*(.82+.36*g)[:,None],gl,.3
+    return m
+def card(a,b):return lambda c:(lerp(a,b,noise(c['Q'],1.4,4)),.2,.12)
+MANILA=((.50,.38,.20),(.68,.55,.33));INK=(48,46,46);REDI=(150,28,26)
+def clip(m,x,y,z,ry=0,s=1.):
+    p=np.array([(0,0,.9),(0,0,-.9),(.18,0,-1.12),(.42,0,-.9),(.42,0,.75),(.30,0,.95),(.12,0,.75),(.12,0,-.6)])*s;m.tube(spline(p@rot(ay=ry).T+[x,y,z],5),.045,STEEL,6,imp=.7)
+def letter(seed,head,n=22,st=None):
+    def d(im,q,F):
+        W,H=im.size;q.text((W/2,60),head,font=F(38),fill=INK,anchor='mm');q.line([60,100,W-60,100],fill=INK,width=4);lines(q,60,W-60,130,n,(H-220)/n,seed=seed)
+        if st:stamp(im,*st,F)
+    return d
+
+@item('personnel_file','TerraGroup Personnel File','TG File',"A personnel file from the TerraGroup office. The photo has been torn out, and the last entry only says 'reassigned to level -2'.",330000,1,1,.2,-16,56)
+def _(m):
+    m.box(6.4,.07,8.4,card(*MANILA),.02,t=(0,.05,0))
+    for i,(r,x,z) in enumerate(((3,.25,.1),(-2,-.1,.2),(1.5,.15,-.15))):sheet(m,5.9,7.9,.12+i*.045,page(600,800,letter(i+2,'TERRAGROUP LABS')),r,(x,z),.8)
+    def cover(im,d,F):
+        d.text((330,120),'TERRAGROUP',font=F(66),fill=INK,anchor='mm');d.text((330,180),'PERSONNEL FILE',font=F(40),fill=INK,anchor='mm');d.rectangle([70,250,250,470],outline=INK,width=5);d.rectangle([84,264,236,456],fill=(186,170,132))
+        for i,t in enumerate(('NAME','DEPT','LEVEL','STATUS')):d.text((290,262+i*54),t+':',font=F(28),fill=INK);d.rectangle([420,270+i*54,600 if i%2 else 560,290+i*54],fill=(38,36,36))
+        lines(d,70,610,520,5,34,seed=8);stamp(im,'REASSIGNED',(360,735),60,REDI,13,F)
+    m.box(6.4,.07,8.4,shot(page(660,860,cover,(168,136,84)),6.4,8.4,edge=MANILA[1]),.02,M=rot(az=1.6,ay=-1.5),t=(0,.36,0),imp=1.5);m.box(1.9,.06,.5,card(*MANILA),.02,t=(1.9,.05,4.35));clip(m,-2.1,.50,3.6);worn(m,amt=.7)
+
+@item('evacuation_list','Port Evacuation List','Evac List',"The passenger list for the last ship out of the Tarkov terminal. Two hundred names, and most of them are crossed out.",370000,1,1,.4,-18,54)
+def _(m):
+    m.box(6.2,.22,8.8,lambda c:(lerp((.20,.11,.05),(.36,.21,.10),noise(c['Q']*[1,1,.25],2.2,3)),.3,.25),.06,t=(0,.11,0))
+    def L(im,d,F):
+        d.text((300,52),'TERMINAL PORT OF TARKOV',font=F(30),fill=INK,anchor='mm');d.text((300,96),'EVACUATION LIST',font=F(42),fill=INK,anchor='mm');r=np.random.default_rng(4)
+        for i in range(17):
+            y=140+i*37;d.text((40,y),f'{i+112}',font=F(20,True),fill=INK);w=r.uniform(150,290);d.rectangle([100,y+5,100+w,y+17],fill=(66,62,58));d.rectangle([430,y+5,430+r.uniform(50,120),y+17],fill=(66,62,58));d.line([40,y+31,560,y+31],fill=(150,142,120),width=2)
+            if r.random()<.62:d.line([90,y+8+r.uniform(-4,4),110+w,y+14+r.uniform(-5,5)],fill=(150,24,22),width=6)
+    sheet(m,5.6,7.7,.25,page(600,800,letter(5,'ANNEX')),2.5,(.1,-.3),.7);sheet(m,5.6,7.7,.30,page(600,790,L),-1.2,(0,-.35),1.7)
+    m.box(3.2,.35,.9,STEEL,.08,t=(0,.42,3.9));m.cyl(.16,-1.5,1.5,STEEL,14,M=rot(az=90),t=(0,.62,3.65));m.torus(.42,.09,STEEL,22,8,M=rot(ax=70),t=(0,.62,4.35))
+    m.tube(np.array([[2.35,.42,-3.4],[2.75,.42,1.2]]),.13,flat((.55,.42,.06),.4,.3),8);m.hull([(2.35+.12*np.cos(a),.42+.12*np.sin(a),-3.4) for a in np.arange(6)*np.pi/3]+[(2.31,.42,-3.85)],flat((.62,.48,.32)));worn(m,amt=.7)
+
+@item('commemorative_coin','Norvinsk Commemorative Coin','NV Coin',"Struck for the opening of the Norvinsk Special Economic Region. The coin outlasted the region.",350000,1,1,.05,-20,52)
+def _(m):
+    m.lathe([[(0,0),(2.9,0)],[(2.9,0),(3.0,.1),(3.0,.5),(2.9,.6)],[(2.9,.6),(2.35,.6)],[(2.35,.6),(2.3,.42)]],lambda c:((np.array((.10,.11,.13))*(.8+.5*noise(c['Q'],2))[:,None]),.75,.5),60)
+    tx=text([(.5+.40*np.sin(a),.5-.40*np.cos(a),ch,.075) for ch,a in zip('NORVINSK REGION',np.linspace(-1.25,1.25,15))]+[(.5,.88,'2009',.09)],0,700,700)
+    def face(c):
+        q=c['Q'];x,z=q[:,0],q[:,2];r=np.hypot(x,z);col,g,s=SILV(c);t=lambda dx,dz:sample(tx,.5+(x+dx)/4.7,.5-(z+dz)/4.7);sky=np.zeros(len(x))
+        for bx,w,h in((-1.0,.28,.75),(-.55,.35,1.25),(-.05,.3,.95),(.4,.4,1.55),(.9,.26,.7)):sky=np.maximum(sky,((np.abs(x-bx)<w/2+.05)&(z>-.55)&(z<-.55+h))*1.)
+        wave=(z<-.62)&(z>-1.15)&(np.abs((z*4.5+.35*np.sin(x*5))%1-.5)<.2);e=.55*(t(.03,.03)-t(-.03,-.03));k=1-.38*np.maximum(np.maximum(t(0,0),sky*.75),wave*.7)+e;k=k*(1-.45*((np.abs(r-2.12)<.025)|(np.abs(r-1.62)<.02)));return np.clip(col*k[:,None]*[1.03,1,.93],0,1),g,s
+    m.lathe([[(2.3,.42),(2.3,.62),(2.22,.68)],[(2.22,.68),(2.16,.60)]],SILV,60);m.lathe([[(2.16,.60),(0,.60)]],face,60,imp=2.4);worn(m,amt=.55)
+
+@item('usec_contract','USEC Contract Folder','USEC File',"Signed contracts for USEC operators working for TerraGroup. Clause 14 explains why nobody was ever going to be flown home.",610000,1,1,.3,-18,54)
+def _(m):
+    BL=((.05,.09,.16),(.09,.15,.25));m.box(6.6,.08,8.6,card(*BL),.02,t=(0,.05,0))
+    for i in range(5):sheet(m,6.0,8.0,.12+i*.045,page(600,800,letter(20+i,'SERVICE CONTRACT')),(2.5,-3,1,-1,2)[i],(.15*(i%3),.1*(i%2)),.6)
+    def cov(im,d,F):
+        w=(196,200,204);d.text((330,250),'USEC',font=F(150),fill=w,anchor='mm');d.text((330,350),'UNITED SECURITY',font=F(40),fill=w,anchor='mm');d.rectangle([90,430,570,610],fill=(206,198,172));d.text((330,472),'CONTRACT  RR-0417',font=F(34),fill=INK,anchor='mm');lines(d,120,540,510,3,28,seed=5);stamp(im,'VOID',(480,720),80,(168,34,30),-12,F)
+    m.box(6.6,.08,8.6,shot(page(660,860,cov,(24,38,62)),6.6,8.6,edge=BL[1]),.02,M=rot(az=1.2,ay=1),t=(0,.42,0),imp=1.6);RB=flat((.03,.03,.035),.2,.1)
+    for x in(2.6,):m.box(.28,.06,8.75,RB,.02,M=rot(az=1.2,ay=1),t=(x,.53,0));m.box(.28,.5,.06,RB,.02,t=(x+.05,.27,4.36));m.box(.28,.5,.06,RB,.02,t=(x-.05,.27,-4.36))
+    worn(m,amt=.75)
+
+@item('bear_orders','BEAR Field Orders','BEAR Orders',"A leather map case with sealed BEAR orders. The date on the envelope is two days before the conflict officially began.",680000,1,1,.6,-18,50)
+def _(m):
+    LE=leather((.13,.08,.04),(.26,.16,.08));m.box(7.0,.7,6.6,LE,.18,t=(0,.35,0));m.box(6.2,.1,5.8,leather((.09,.055,.03),(.16,.10,.05)),.03,t=(0,.72,0))
+    def mp(im,d,F):
+        g=np.random.default_rng(6);W,H=im.size
+        for k in range(9):
+            pts=[(x,60*k+40+42*np.sin(x/90+k*.7)+16*np.sin(x/37+k)) for x in range(0,W+20,20)];d.line(pts,fill=(128,112,70),width=3)
+        d.line([(0,380),(160,340),(300,360),(420,250),(W,200)],fill=(70,96,120),width=20);d.line([(90,H),(210,300),(480,120),(560,0)],fill=(150,70,50),width=7)
+        for i in range(14):x,y=g.uniform(30,W-60),g.uniform(30,H-50);d.rectangle([x,y,x+22,y+16],fill=(84,74,62))
+        for x in range(0,W,100):d.line([x,0,x,H],fill=(170,158,122),width=1)
+        for y in range(0,H,100):d.line([0,y,W,y],fill=(170,158,122),width=1)
+        d.ellipse([370,140,480,250],outline=(170,26,24),width=8);d.line([300,320,390,240],fill=(170,26,24),width=8)
+    sheet(m,5.9,5.3,.80,page(620,560,mp,(196,186,146)),-4,(-.35,.35),1.5)
+    def env(im,d,F):
+        d.line([0,0,310,170,620,0],fill=(120,96,58),width=5);stamp(im,'TOP SECRET',(310,255),58,REDI,0,F);d.text((310,345),'BEAR  FIELD ORDERS',font=F(34),fill=INK,anchor='mm')
+    m.box(4.6,.12,3.0,shot(page(620,400,env,(172,142,92)),4.6,3.0,edge=(.55,.44,.28)),.02,M=rot(ay=7),t=(.7,.92,-1.2),imp=1.8);m.lathe([[(.42,0),(.45,.08),(.3,.14)],[(.3,.14),(0,.13)]],flat((.42,.04,.04),.6,.45),22,t=(-1.05,.98,-.75))
+    for x in(-2.4,2.4):m.box(.6,.12,2.0,LE,.03,t=(x,.80,-2.9));m.box(.85,.18,.6,BRASS,.05,t=(x,.86,-3.1))
+    worn(m,amt=.8)
+
+@item('bunker_blueprints','Reserve Bunker Blueprints','Blueprints',"Original construction plans for the bunkers under the Reserve base. They show one more level than anyone has found.",890000,2,1,.4,-20,42)
+def _(m):
+    def bp(c):
+        q=c['Q'];x=q[:,1];a=np.arctan2(q[:,2],q[:,0])*1.1;b=lerp((.05,.12,.27),(.08,.19,.38),noise(q,1.4));k=(np.abs((x/.5)%1-.5)<.02)|(np.abs((a/.5)%1-.5)<.025);col=np.where(k[:,None],(.20,.32,.50),b);r=(np.abs((x/2.3)%1-.5)<.33)&(np.abs((a/1.6)%1-.5)<.30);r2=(np.abs((x/2.3)%1-.5)<.30)&(np.abs((a/1.6)%1-.5)<.265);return np.where((r&~r2)[:,None],(.72,.78,.84),col),.2,.12
+    ln=lambda c:(lerp((.60,.62,.60),(.78,.79,.75),noise(c['Q'],1.5)),.2,.1)
+    for (z,y,L,ry) in((0,1.0,12.2,0),(-1.9,.95,11.2,3),(-.95,2.55,11.8,-3)):
+        M=rot(ay=ry)@rot(az=90);t=(L/2,y,z);sp=np.linspace(0,1,80);R=.98-.34*sp;th=sp*5.2*np.pi
+        m.cyl(.98,0,L,ln,40,side=bp,M=M,t=tuple(np.array(t)+0),bev=.02,imp=1.25)
+        for e in(-.01,L+.01):
+            for rr in(.78,.6,.42,.26):m.torus(rr,.028,flat((.32,.36,.42)),30,5,M=M,t=tuple(np.array(t)+M@np.array([0,e,0])))
+    for x in(-3.2,3.2):
+        a=np.linspace(0,2*np.pi,41)[:-1];m.tube(np.stack([np.full(40,x),1.62+1.72*np.sin(a),-.95+2.15*np.cos(a)],1)+np.stack([0*a,-.12*np.cos(2*a),0*a],1),.09,flat((.42,.34,.20)),7,True)
+    tx=page(420,200,lambda im,d,F:(d.text((210,48),'OBJECT 1407',font=F(44),fill=INK,anchor='mm'),d.text((210,104),'LEVEL -4',font=F(40),fill=REDI,anchor='mm'),lines(d,40,380,146,1,20,seed=3)))
+    m.box(3.0,.05,1.4,shot(tx,3.0,1.4,face=1),.01,M=rot(ax=-24,ay=4),t=(.4,3.52,-1.55),imp=2.2);worn(m,amt=.7)
+
+@item('rouble_roll','Roll of Silver Roubles','Silver Roll',"Old silver roubles in bank paper, from a safe deposit box that was registered to nobody.",590000,1,1,.5,-24,30)
+def _(m):
+    COIN=metal((.50,.50,.48),.6,1.2,.45,.6,.05)
+    def face(c):
+        q=c['Q'];x,z=q[:,0],q[:,2];r=np.hypot(x,z);a=np.arctan2(z,x);col,g,s=COIN(c);w=(np.abs(r-1.02-.05*np.sin(9*a))<.05)&(z<.6);one=(np.abs(x)<.13)&(np.abs(z-.05)<.52)|(np.abs(x)<.32)&(np.abs(z+.45)<.07);ring=(np.abs(r-1.22)<.03);k=np.where(one,1.18,np.where(w|ring,.55,.95));return np.clip(col*k[:,None],0,1),g,s
+    def coin(M,t):m.lathe([[(0,0),(1.4,0)],[(1.4,0),(1.5,.04),(1.5,.17),(1.4,.21)]],COIN,36,M=M,t=t);m.lathe([[(1.4,.21),(0,.21)]],face,36,M=M,t=t,imp=1.5)
+    M=rot(ay=-28)@rot(az=90);o=np.array([1.2,1.62,.9])
+    def pap(c):
+        q=c['Q'];n=noise(q,1.3,4);col=lerp((.42,.33,.20),(.62,.52,.35),n);b=(np.abs(q[:,1]-2.6)<.5);return np.where(b[:,None],np.array((.42,.09,.07))*(.8+.4*n)[:,None],col),.15,.1
+    m.lathe([[(1.62,.6),(1.62,5.0)],[(1.62,5.0),(1.5,5.12),(.5,5.16)],[(.5,5.16),(0,5.12)],[(1.55,.6),(1.62,.6)]],pap,44,M=M,t=o,imp=1.3)
+    for i in range(6):coin(M@rot(ay=i*40),o+M@np.array([0,.95-.21*i-(.05*i*i*.35),0]))
+    for M2,t in((rot(ay=20),(2.6,0,-2.4)),(rot(ay=70),(3.0,.21,-2.1)),(rot(ay=5,ax=8),(-.4,.02,-2.7)),(rot(az=-24,ay=30),(4.5,.62,-.6))):coin(M2,t)
+    worn(m,amt=.8)
+
+@item('access_ledger','Lab Access Ledger','Ledger',"The handwritten log from the Lab's main elevator. Every entry has a time in. The last eleven have no time out.",1350000,1,1,1.1,-22,46)
+def _(m):
+    BK=leather((.06,.08,.07),(.12,.15,.13));pg=lambda c:(lerp((.55,.49,.36),(.74,.68,.53),noise(c['Q'],1.5))*(.8+.2*(np.abs((c['Q'][:,1]/.07)%1-.5)>.22))[:,None],.1,.08)
+    m.box(6.8,.2,8.8,BK,.05,t=(0,.1,0));m.box(6.3,1.2,8.3,pg,.04,t=(.12,.8,0));m.box(.32,1.6,8.8,leather((.16,.05,.04),(.26,.09,.07)),.1,t=(-3.35,.8,0))
+    def cov(im,d,F):
+        W,H=im.size;d.rectangle([26,26,W-26,H-26],outline=(96,84,50),width=6);d.rectangle([130,170,W-110,450],fill=(208,198,166));d.text((350,225),'TERRAGROUP LABS',font=F(38),fill=INK,anchor='mm');d.text((350,290),'ACCESS LOG',font=F(56),fill=INK,anchor='mm');d.text((350,350),'MAIN ELEVATOR',font=F(32),fill=INK,anchor='mm');d.line([180,405,520,405],fill=INK,width=3);stamp(im,'DO NOT REMOVE',(350,640),46,(150,34,28),0,F)
+    m.box(6.8,.2,8.8,shot(page(680,880,cov,(24,32,28)),6.8,8.8,edge=(.09,.11,.10),stain=.25,gl=.35,sp=.25),.05,M=rot(az=.8),t=(0,1.52,0),imp=1.6)
+    for x in(-1,1):
+        for z in(-1,1):m.hull([(x*3.45,1.62+y,z*4.45) for y in(0,.06)]+[(x*2.5,1.62+y,z*4.45) for y in(0,.06)]+[(x*3.45,1.62+y,z*3.5) for y in(0,.06)],BRASS,imp=.8)
+    tubeM(m,[(1.2,1.0,-4.1),(1.25,.75,-4.6),(1.1,.1,-5.0),(1.3,.06,-5.7)],.13,flat((.45,.05,.05)),6,6);worn(m,amt=.85)
+
+@item('field_journal',"Lab Doctor's Field Journal",'Journal',"Notes from a doctor who worked for TerraGroup before he started working for himself. The locals at the resort recognize the handwriting.",1700000,1,1,.4,-20,48)
+def _(m):
+    LE=leather((.15,.07,.035),(.30,.15,.07));pg=lambda c:(lerp((.56,.48,.33),(.76,.68,.50),noise(c['Q'],1.5))*(.8+.2*(np.abs((c['Q'][:,1]/.06)%1-.5)>.22))[:,None],.1,.08);m.box(10.2,.16,7.2,LE,.05,t=(0,.08,0))
+    for s in(-1,1):m.box(4.8,.6,6.7,pg,.05,M=rot(az=s*3),t=(s*2.45,.5,0))
+    def pgA(im,d,F):
+        r=np.random.default_rng(9)
+        for i in range(19):
+            y=50+i*34;x=40
+            while x<(470 if i%5 else 300):
+                w=r.uniform(24,70);p=[(x+k*4,y+7*np.sin(k*1.3+r.uniform(0,2))+r.uniform(-2,2)) for k in range(int(w/4))];d.line(p,fill=(40,46,84),width=4);x+=w+14
+        d.ellipse([300,470,420,590],outline=(110,60,40),width=14)
+    def pgB(im,d,F):
+        c=(52,46,44);d.ellipse([170,60,330,250],outline=c,width=5);d.line([250,250,250,470],fill=c,width=5)
+        for s in(-1,1):
+            d.line([250,290,250+s*120,360,250+s*150,470],fill=c,width=5)
+            for k in range(4):d.arc([250-70,290+k*36,250+70,340+k*36],200 if s<0 else -20,340 if s<0 else 20,fill=c,width=3)
+        d.line([290,150,440,110],fill=(150,30,28),width=5);d.text((400,84),'T-17?',font=F(34),fill=(150,30,28),anchor='mm');lines(d,40,460,520,4,32,(40,46,84),seed=6,w=4);d.ellipse([205,320,285,400],outline=(150,30,28),width=6);[d.ellipse([x-6,y-6,x+6,y+6],fill=(96,22,18)) for x,y in((400,560),(430,600),(380,620),(440,540))]
+    for s,p in((-1,pgA),(1,pgB)):m.box(4.7,.03,6.6,shot(page(500,700,p,(206,190,150)),4.7,6.6,stain=.6),.008,M=rot(az=s*3),t=(s*2.44,.815,0),imp=1.6)
+    tubeM(m,[(.1,.75,3.3),(.05,.72,0),(.15,.70,-3.3),(.35,.15,-3.9),(.2,.08,-5.0)],.10,flat((.40,.05,.05)),7,6)
+    M=rot(ay=62);m.tube(np.array([[0,0,-1.9],[0,0,1.6]])@M.T+[2.6,1.12,1.2],.15,DARK,10);m.tube(np.array([[0,0,1.6],[0,0,2.0]])@M.T+[2.6,1.12,1.2],np.array([[.13,.13],[.03,.03]]),SILV,8);worn(m,amt=.8)
+
+@item('coin_album',"Numismatist's Coin Album",'Coin Album',"A complete collection of Norvinsk coinage, except for one empty slot. The collector was still looking for the last one.",1600000,2,1,1.2,-16,50)
+def _(m):
+    LE=leather((.10,.035,.035),(.20,.07,.06));m.box(13.6,.2,7.0,LE,.06,t=(0,.1,0));VEL=lambda c:(np.array((.045,.07,.065))*(.7+.7*noise(c['Q'],6,3))[:,None],.05,.04);A=metal((.66,.49,.17),.6,1.2,.45,.6);B=metal((.55,.55,.53),.6,1.2,.45,.6);CC=metal((.46,.25,.13),.6,1.2,.4,.5);n=0
+    for s in(-1,1):
+        m.box(6.4,.28,6.5,lambda c:(lerp((.42,.37,.27),(.56,.50,.38),noise(c['Q'],1.5)),.15,.1),.05,t=(s*3.35,.34,0));m.box(5.9,.06,6.0,VEL,.02,t=(s*3.35,.50,0))
+        for i in range(3):
+            for j in range(3):
+                n+=1;x=s*3.35+(i-1)*1.9;z=(j-1)*1.9;MT=(A,B,CC)[(i+2*j+n)%3];R=.74-.08*((i+j)%3)
+                m.lathe([[(.84,.53),(.84,.57),(.78,.57)]],flat((.02,.03,.03)),26,t=(x,0,z),imp=.6)
+                if n==14:continue
+                def face(c,MT=MT,R=R,v=n):
+                    q=c['Q'];r=np.hypot(q[:,0],q[:,2])/R;a=np.arctan2(q[:,2],q[:,0]);col,g,sp=MT(c);k=(np.abs(r-.86)<.04)|(np.abs(r-(.42+.12*np.cos((3+v%4)*a)))<.06)|((r<.14));return np.clip(col*np.where(k,.55,1.05)[:,None],0,1),g,sp
+                m.lathe([[(R,.53),(R,.64)],[(R,.64),(R*.95,.67)]],MT,30,t=(x,0,z));m.lathe([[(R*.95,.67),(0,.67)]],face,30,t=(x,0,z),M=rot(ay=n*37),imp=1.6)
+    for z in(-2.2,0,2.2):m.torus(.36,.08,STEEL,20,8,M=rot(ax=90),t=(0,.42,z))
+    worn(m,amt=.65)
+
+@item('bravery_medal','Medal for the Defense of Norvinsk','Medal',"Awarded once, posthumously, in a ceremony that was never announced. The name on the back has been scratched off.",1250000,1,1,.2,-20,44)
+def _(m):
+    m.box(6.2,1.5,7.6,leather((.12,.03,.03),(.22,.06,.055)),.2,t=(0,.75,0));SA=lambda c:(lerp((.40,.36,.27),(.60,.55,.43),noise(c['Q'],1.3,3))*(.9+.1*np.sin(c['Q'][:,0]*7+noise(c['Q'],1)*8))[:,None],.25,.15);m.box(5.4,.1,6.8,SA,.04,t=(0,1.52,0));M=rot(ax=20);t0=np.array([0,1.5,3.8]);m.box(6.2,6.6,.8,leather((.12,.03,.03),(.22,.06,.055)),.2,M=M,t=t0+M@[0,3.3,.2]);m.box(5.4,5.8,.1,SA,.04,M=M,t=t0+M@[0,3.3,-.23])
+    def rib(c):x=c['Q'][:,0];col=np.where((np.abs(x)<.28)[:,None],(.60,.55,.42),np.where((np.abs(x)<.72)[:,None],(.10,.17,.12),(.42,.07,.06)));return col*(.8+.4*noise(c['Q']*[9,1,1],2,2))[:,None],.15,.1
+    m.box(2.3,.14,2.5,rib,.03,t=(0,1.66,1.75),imp=1.6);m.box(2.6,.2,.3,OLDG,.06,t=(0,1.68,3.05));m.torus(.3,.07,OLDG,20,8,t=(0,1.70,.35))
+    S=np.array([[r*np.sin(a),r*np.cos(a)] for i in range(10) for r,a in((1.75 if i%2==0 else .82,i*np.pi/5),)])
+    for sc,y0,y1,mt in((1.,1.6,1.78,OLDG),(.80,1.78,1.88,metal((.45,.06,.05),.8,1,.75,.6))):m.prism(S*sc+[0,-1.35],y0,y1,mt,center=(0,-1.35))
+    tx=text([(.5,.36,'NORVINSK',.17),(.5,.62,'2010',.22)],0,512,512)
+    def fc(c):col,g,s=OLDG(c);return np.clip(col*(1.1-.6*sample(tx,.5+c['Q'][:,0]/1.35,.5-c['Q'][:,2]/1.35))[:,None],0,1),g,s
+    m.lathe([[(.68,1.88),(.68,1.96),(.62,2.0)]],OLDG,34,t=(0,0,-1.35));m.lathe([[(.62,2.0),(0,2.0)]],fc,34,t=(0,0,-1.35),imp=2.2);worn(m,amt=.7)
+
+@item('bearer_bonds','Norvinsk Bank Bearer Bonds','Bonds',"A strapped bundle of bearer bonds from the Bank of Norvinsk. The bank is gone, but somebody abroad still pays out on them.",2600000,1,1,.8,-22,46)
+def _(m):
+    def bond(im,d,F):
+        W,H=im.size;g=(52,84,66);d.rectangle([22,22,W-22,H-22],outline=g,width=16);d.rectangle([50,50,W-50,H-50],outline=g,width=3)
+        for x in range(60,W-60,16):
+            for y in(30,H-30):d.ellipse([x-5,y-5,x+5,y+5],fill=(198,190,158))
+        d.text((W/2,112),'BANK OF NORVINSK',font=F(50),fill=g,anchor='mm');d.text((W/2,176),'BEARER BOND',font=F(36),fill=INK,anchor='mm');d.text((W/2,270),'1 000 000',font=F(84),fill=g,anchor='mm');lines(d,120,W-120,340,3,26,seed=4)
+        for r in(62,52,30):d.ellipse([170-r,H-130-r,170+r,H-130+r],outline=(140,40,34),width=5)
+        d.text((W-210,H-110),'No. 0417',font=F(36,True),fill=(150,30,28),anchor='mm')
+    im=page(860,600,bond,(206,200,168));pg=lambda c:(lerp((.58,.56,.44),(.76,.74,.60),noise(c['Q'],1.5))*(.76+.24*(np.abs((c['Q'][:,1]/.075)%1-.5)>.22))[:,None],.12,.08)
+    for i,(h,r) in enumerate(((.8,2),(.7,-3),(.75,1.5))):m.box(8.4,h,5.9,pg,.03,M=rot(ay=r),t=(.1*i,.4+.76*i,0))
+    sheet(m,8.4,5.9,2.36,im,-2.5,(.2,.05),1.8);ST=lambda c:(lerp((.42,.33,.18),(.56,.46,.28),noise(c['Q'],2)),.15,.1)
+    for x in(2.75,):m.box(1.1,.06,6.2,ST,.02,M=rot(ay=-2.5),t=(x,2.44,0));m.box(1.1,2.45,.07,ST,.02,t=(x-.13,1.22,-3.08));m.box(1.1,2.45,.07,ST,.02,t=(x+.13,1.22,3.08))
+    worn(m,amt=.7)
+
+@item('black_dossier','Sealed Black Dossier','Black File',"A TerraGroup dossier sealed with wax and wire. Everyone who was cleared to read it is on the list inside.",3600000,1,1,.6,-18,50)
+def _(m):
+    BK=card((.030,.030,.034),(.065,.063,.066));m.box(6.8,.09,8.8,BK,.02,t=(0,.05,0))
+    for i in range(7):sheet(m,6.2,8.1,.13+i*.05,page(600,800,letter(40+i,'LEVEL BLACK')),(-3,2,3.5,-1.5,1,-2.5,2)[i],(.12*(i%3),.08*(i%2)),.5)
+    def cov(im,d,F):
+        g=(150,142,120);d.rectangle([34,34,646,846],outline=(70,66,58),width=4);d.text((340,130),'TERRAGROUP',font=F(58),fill=g,anchor='mm');d.text((340,190),'INTERNAL - LEVEL BLACK',font=F(32),fill=g,anchor='mm');d.rectangle([110,590,570,760],fill=(196,186,154));d.text((340,632),'PROJECT ARCHIVE',font=F(36),fill=INK,anchor='mm');[d.rectangle([140,664+i*30,(520,440,480)[i],682+i*30],fill=(26,25,25)) for i in range(3)];stamp(im,'EYES ONLY',(450,280),50,(160,30,28),14,F)
+    m.box(6.8,.09,8.8,shot(page(680,880,cov,(20,20,22)),6.8,8.8,edge=(.05,.05,.055),stain=.15,gl=.3,sp=.2),.02,M=rot(az=1.),t=(0,.56,0),imp=1.7);W=STEEL
+    m.tube(np.array([[-3.5,.60,.35],[3.5,.70,.35]]),.06,W,6);m.tube(np.array([[-.05,.68,4.5],[.05,.68,-4.5]]),.06,W,6);WX=flat((.45,.035,.035),.7,.5)
+    m.lathe([[(1.25,.60),(1.32,.75),(1.12,.92)],[(1.12,.92),(.92,.86)],[(.92,.86),(0,.86)]],WX,32,t=(0,0,.35),imp=1.4);m.lathe([[(.72,.86),(.66,.93),(.60,.86)]],WX,28,t=(0,0,.35));m.box(.16,.09,.9,WX,.03,t=(0,.88,.35));m.box(.70,.09,.17,WX,.03,t=(0,.88,.74));m.tube(np.array([[.9,.75,-.3],[2.0,.72,-1.6]]),.05,W,6);worn(m,amt=.6)
+
+@item('rouble_chest','Smuggled Gold in Ammo Can','Gold Can',"An ammunition can packed with gold roubles. Somebody paid for a way out of Tarkov and never got to use it.",3900000,2,2,7.5,-28,34)
+def _(m):
+    GR=metal((.17,.20,.12),.75,1.,.3,.3,.06);w,h,l=5.2,5.4,9.0
+    for s in(-1,1):m.box(.22,h,l,GR,.05,t=(s*(w/2-.1),h/2,0))
+    tx=text([(.5,.30,'7.62x39',.24),(.5,.58,'LOT 14-07',.17),(.5,.80,'660 PCS',.14)],0,768,384)
+    def fr(c):
+        col,g,s=GR(c)
+        if c['N'][0][2]<-.9:t=sample(tx,.5+c['Q'][:,0]/4.4,.5-c['Q'][:,1]/2.4);col=lerp(col,np.tile((.62,.56,.24),(len(t),1)),t*.8)
+        return col,g,s
+    m.box(w,h,.22,fr,.05,t=(0,h/2,-l/2+.1),imp=1.5);m.box(w,h,.22,GR,.05,t=(0,h/2,l/2-.1));m.box(w,.2,l,GR,.05,t=(0,.1,0));M=rot(ax=-0,az=-68);t0=np.array([w/2,h,0]);m.box(w+.3,.55,l+.3,GR,.12,M=rot(az=-104),t=(w/2+.55,h-2.35,0));m.box(.3,1.2,2.2,STEEL,.06,t=(-w/2-.12,h-.9,0));tubeM(m,[(-w/2-.1,h*.55,-1.6),(-w/2-.7,h*.42,-1.4),(-w/2-.7,h*.42,1.4),(-w/2-.1,h*.55,1.6)],.13,STEEL,5,8)
+    CN=metal((.70,.50,.15),.6,1.2,.5,.65);m.box(w-.5,.3,l-.5,metal((.36,.25,.08),.5,2.2,.3,.4),.05,t=(0,h-1.35,0));g=np.random.default_rng(11)
+    def face(c):
+        q=c['Q'];r=np.hypot(q[:,0],q[:,2]);a=np.arctan2(q[:,2],q[:,0]);col,gl,s=CN(c);k=(np.abs(r-.74)<.04)|(np.abs(r-(.36+.10*np.cos(5*a)))<.05);return np.clip(col*np.where(k,.52,1.05)[:,None],0,1),gl,s
+    def coin(M,t):m.lathe([[(.92,0),(.95,.06),(.92,.14)]],CN,20,M=M,t=t,imp=.7);m.lathe([[(.92,.14),(0,.14)]],face,20,M=M,t=t,imp=.9)
+    for i in range(46):
+        x=g.uniform(-w/2+1.15,w/2-1.15);z=g.uniform(-l/2+1.15,l/2-1.15);hh=h-1.2+.75*np.exp(-(x*x/3+z*z/9))*g.uniform(.3,1.1);coin(rot(ax=g.uniform(-34,34),az=g.uniform(-34,34)),(x,hh,z))
+    for M2,t in((rot(ay=10),(-1.5,0,-6.0)),(rot(ay=50),(.6,0,-6.6)),(rot(ax=6),(-.9,.15,-6.4))):coin(M2,t)
+    worn(m,amt=.75)
+
+@item('norvinsk_agreement','The Norvinsk Agreement','Agreement',"The original agreement between the Norvinsk administration and TerraGroup, signed and sealed. It proves who knew, and there are people who would burn the city down again to get it back.",9200000,2,1,.9,-14,46)
+def _(m):
+    LE=leather((.16,.04,.035),(.28,.08,.06));m.box(13.0,.35,9.2,LE,.12,t=(0,.17,0));m.box(.5,.45,9.2,leather((.10,.025,.02),(.18,.05,.04)),.1,t=(0,.2,0));pg=lambda c:(lerp((.58,.51,.36),(.76,.69,.52),noise(c['Q'],1.5)),.12,.08)
+    for x in(-1,1):
+        for z in(-1,1):m.hull([(x*6.55,.36+y,z*4.65) for y in(0,.09)]+[(x*5.2,.36+y,z*4.65) for y in(0,.09)]+[(x*6.55,.36+y,z*3.3) for y in(0,.09)],OLDG)
+    def L(im,d,F):
+        d.rectangle([24,24,576,776],outline=(120,92,42),width=7);d.text((300,110),'THE NORVINSK',font=F(48),fill=INK,anchor='mm');d.text((300,164),'AGREEMENT',font=F(48),fill=INK,anchor='mm')
+        for r in(74,60):d.ellipse([300-r,290-r,300+r,290+r],outline=(120,92,42),width=7)
+        d.polygon([(300+(52 if i%2==0 else 22)*np.sin(i*np.pi/5),290-(52 if i%2==0 else 22)*np.cos(i*np.pi/5)) for i in range(10)],fill=(120,92,42));lines(d,70,530,410,10,33,seed=12)
+    def R(im,d,F):
+        d.rectangle([24,24,576,776],outline=(120,92,42),width=7);lines(d,70,530,70,11,33,seed=15);g=np.random.default_rng(2)
+        for x,t in((70,'TERRAGROUP'),(320,'NORVINSK ADM.')):
+            p=[(x+k*7,500+18*np.sin(k*.9+x)+g.uniform(-7,7)) for k in range(29)];d.line(p,fill=(30,36,90),width=5);d.line([x,540,x+210,540],fill=INK,width=3);d.text((x+105,562),t,font=F(22),fill=INK,anchor='mm')
+    for s,p in((-1,L),(1,R)):m.box(5.7,.16,8.2,pg,.03,t=(s*3.15,.42,0));m.box(5.6,.03,8.1,shot(page(600,800,p,(214,200,160)),5.6,8.1,stain=.5),.008,t=(s*3.15,.52,0),imp=1.7)
+    WX=flat((.48,.035,.035),.7,.5)
+    for x in(2.0,4.35):
+        m.box(.36,.03,2.4,flat((.36,.06,.05)),.008,M=rot(ay=9),t=(x-.15,.56,-3.3));m.box(.36,.03,2.4,flat((.42,.34,.16)),.008,M=rot(ay=-9),t=(x+.15,.555,-3.3));m.lathe([[(.72,.55),(.76,.66),(.62,.78)],[(.62,.78),(.5,.73)],[(.5,.73),(0,.73)]],WX,26,t=(x,0,-2.55),imp=1.5);m.lathe([[(.3,.73),(.26,.79),(.0,.80)]],WX,5,t=(x,0,-2.55))
+    M=rot(ay=-58);m.tube(np.array([[0,0,-2.3],[0,0,1.7]])@M.T+[-3.0,.72,-2.5],.17,BLACK,12);m.tube(np.array([[0,0,1.7],[0,0,2.35]])@M.T+[-3.0,.72,-2.5],np.array([[.14,.14],[.03,.03]]),GOLD,10);m.torus(.18,.04,GOLD,16,6,M=M@rot(ax=90),t=(M@np.array([0,0,-.3]))+[-3.0,.72,-2.5]);worn(m,amt=.6)
+
+NEW=dict(Common='personnel_file evacuation_list commemorative_coin',Uncommon='usec_contract bear_orders bunker_blueprints rouble_roll',Rare='access_ledger field_journal coin_album bravery_medal bearer_bonds',Epic='black_dossier rouble_chest',Legendary='norvinsk_agreement')
+for _k,_v in NEW.items():
+    for _i in _v.split(): next(x for x in I if x['key']==_i)['rarity']=_k
+DOCS=set('personnel_file evacuation_list usec_contract bear_orders bunker_blueprints access_ledger field_journal bearer_bonds black_dossier norvinsk_agreement'.split())
+assert len(I)==55 and all('rarity' in x for x in I) and len({x['key'] for x in I})==55

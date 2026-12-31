@@ -59,7 +59,7 @@ def check(KEY,it):
     assert len(e.assets)==1;G=t['_G'][...,0].repeat(2,0).repeat(2,1);from kit import render
     return render(dict(P=a[:,:3].astype(float),N=a[:,3:6].astype(float),uv=a[:,10:].astype(float),tri=i,D=t['_D'],G=G),R)
 if __name__=='__main__':
-    from PIL import Image;W=360;out=np.zeros((W*8,W*5,3));tot=0
+    from PIL import Image;W=360;out=np.zeros((W*11,W*5,3));tot=0
     for k,it in enumerate(items.I):
         K=build(it);im=check(K,it);out[k//5*W:k//5*W+W,k%5*W:k%5*W+W]=im;s=os.path.getsize(OUT+K);tot+=s;print(K.split('/')[-1],s,flush=True)
     print('total MB',tot/1e6);Image.fromarray((out*255).astype('u1')).save(os.path.join(HERE,'bundle_sheet.png'))

@@ -20,7 +20,7 @@ public sealed record BlackMarketRedsMetadata : IModMetadata
     public string Name { get; init; } = "BlackMarketReds";
     public string Author { get; init; } = "BlackMarketReds";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.3.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.4.0");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; }
@@ -36,6 +36,8 @@ public sealed record RedConfig
     public List<string> TechMaps { get; init; } = ["laboratory", "laboratory_dark", "laboratory_event", "rezervbase", "icebreaker"];
     public double TechContainerChancePercent { get; init; } = 1.0;
     public double TechLooseChancePercent { get; init; } = 1.0;
+    public double DocumentContainerChancePercent { get; init; } = 0.5;
+    public double DocumentLooseChancePercent { get; init; } = 5.0;
     public Dictionary<string, double> RarityWeights { get; init; } = new()
     {
         ["Common"] = 100, ["Uncommon"] = 50, ["Rare"] = 20, ["Epic"] = 8, ["Legendary"] = 4,
@@ -121,7 +123,7 @@ public sealed class BlackMarketRedsMod(
         var handbookParent = templateTable.Handbook.Items.FirstOrDefault(i => i.Id == Donor)?.ParentId.ToString()
             ?? "5b47574386f77428ca22b2f1"; // Handbook category: Valuables
 
-        var added = new List<(MongoId Id, double Weight, bool Tech)>();
+        var added = new List<(MongoId Id, double Weight, string Category)>();
         foreach (var item in items)
         {
             try
@@ -134,7 +136,7 @@ public sealed class BlackMarketRedsMod(
                         logger.Warning($"{Tag} {item.Name} has unknown rarity \"{item.Rarity}\", so it will not spawn.");
                     }
 
-                    added.Add((new MongoId(item.Id), weight, string.Equals(item.Category, "tech", StringComparison.OrdinalIgnoreCase)));
+                    added.Add((new MongoId(item.Id), weight, item.Category.ToLowerInvariant()));
                 }
                 else
                 {
@@ -147,8 +149,9 @@ public sealed class BlackMarketRedsMod(
             }
         }
 
-        var treasure = added.Where(a => a is { Weight: > 0, Tech: false }).Select(a => (a.Id, a.Weight)).ToList();
-        var tech = added.Where(a => a is { Weight: > 0, Tech: true }).Select(a => (a.Id, a.Weight)).ToList();
+        var treasure = Spawning(added, "treasure");
+        var tech = Spawning(added, "tech");
+        var documents = Spawning(added, "document");
         var electronics = templateTable.Items.Values.Where(i => i.Parent == RedLoot.ElectronicsParent).Select(i => i.Id).ToHashSet();
         var techMaps = config.TechMaps.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var foundTechMaps = new List<string>();
@@ -168,6 +171,17 @@ public sealed class BlackMarketRedsMod(
             location.LooseLoot?.AddTransformer(loot =>
             {
                 RedLoot.AddToLooseLoot(loot, treasure, config.LooseChancePercent, RedLoot.Jewelry);
+                return loot;
+            });
+
+            location.StaticLoot?.AddTransformer(loot =>
+            {
+                RedLoot.AddToContainers(loot, documents, config.DocumentContainerChancePercent, RedLoot.IsDocumentContainer);
+                return loot;
+            });
+            location.LooseLoot?.AddTransformer(loot =>
+            {
+                RedLoot.AddToLooseLoot(loot, documents, config.DocumentLooseChancePercent, RedLoot.Intelligence);
                 return loot;
             });
 
@@ -192,6 +206,9 @@ public sealed class BlackMarketRedsMod(
 
         logger.Success($"{Tag} {added.Count} of {items.Count} red items added. Tech items spawn on: {string.Join(", ", foundTechMaps)}.");
     }
+
+    private static List<(MongoId Id, double Weight)> Spawning(List<(MongoId Id, double Weight, string Category)> added, string category) =>
+        added.Where(a => a.Weight > 0 && a.Category == category).Select(a => (a.Id, a.Weight)).ToList();
 
     private static NewItemFromCloneDetails Describe(RedItem item, MongoId parent, string handbookParent) => new()
     {
@@ -233,6 +250,8 @@ public sealed class BlackMarketRedsMod(
                 ContainerChancePercent = Math.Clamp(config.ContainerChancePercent, 0, 95),
                 LooseChancePercent = Math.Clamp(config.LooseChancePercent, 0, 95),
                 TechMaps = config.TechMaps ?? [],
+                DocumentContainerChancePercent = Math.Clamp(config.DocumentContainerChancePercent, 0, 95),
+                DocumentLooseChancePercent = Math.Clamp(config.DocumentLooseChancePercent, 0, 95),
                 RarityWeights = config.RarityWeights ?? new RedConfig().RarityWeights,
                 TechContainerChancePercent = Math.Clamp(config.TechContainerChancePercent, 0, 95),
                 TechLooseChancePercent = Math.Clamp(config.TechLooseChancePercent, 0, 95),

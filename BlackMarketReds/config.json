@@ -9,7 +9,7 @@
     "Legendary": 4
   },
 
-  // TREASURE (25 items, all maps): chance (percent) that one item rolled in a jewelry-capable
+  // TREASURE (30 items, all maps): chance (percent) that one item rolled in a jewelry-capable
   // container (safes etc.), or at a loose jewelry spot, is one of them. 0 turns it off.
   "containerChancePercent": 0.6,
   "looseChancePercent": 1.5,
@@ -18,5 +18,10 @@
   // Other map names: bigmap (Customs), interchange, lighthouse, shoreline, tarkovstreets, woods.
   "techMaps": ["laboratory", "laboratory_dark", "laboratory_event", "rezervbase", "icebreaker"],
   "techContainerChancePercent": 1.0,
-  "techLooseChancePercent": 1.0
+  "techLooseChancePercent": 1.0,
+
+  // DOCUMENTS (10 items, all maps): folders, ledgers, bonds and so on, in drawers and safes
+  // and at loose spots where intelligence folders can spawn.
+  "documentContainerChancePercent": 0.5,
+  "documentLooseChancePercent": 5.0
 }

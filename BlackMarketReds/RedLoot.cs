@@ -15,6 +15,15 @@ public static class RedLoot
         ItemTpl.LOOTCONTAINER_TECHNICAL_SUPPLY_CRATE,
     ];
 
+    private static readonly HashSet<MongoId> DocumentContainers =
+    [
+        new("578f87b7245977356274f2cd"), // Drawer
+        new("578f8782245977354405a1e3"), // Safe
+    ];
+
+    // Loose documents only spawn where an intelligence folder can spawn.
+    public static readonly HashSet<MongoId> Intelligence = [new("5c12613b86f7743bbe2c3f76")];
+
     // Treasure reds only spawn where at least one of these can already spawn.
     public static readonly HashSet<MongoId> Jewelry =
     [
@@ -28,6 +37,8 @@ public static class RedLoot
     public static bool CanHoldJewelry(MongoId container, List<ItemDistribution> items) => items.Any(i => Jewelry.Contains(i.Tpl));
 
     public static bool IsTechContainer(MongoId container, List<ItemDistribution> items) => TechContainers.Contains(container);
+
+    public static bool IsDocumentContainer(MongoId container, List<ItemDistribution> items) => DocumentContainers.Contains(container);
 
     /// <summary>Splits one combined chance between the reds, by spawn weight.</summary>
     private static double Share(double total, double chancePercent, double weight, double allWeights) =>
