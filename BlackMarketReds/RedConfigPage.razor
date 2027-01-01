@@ -236,9 +236,9 @@
         _presets =
         [
             new("Default", "The balance the mod is made for. The best reds are very rare.", 1, [], defaults),
-            new("Hardcore", "Half as many reds, and Legendary is 4 times rarer still.", 0.5, [100, 45, 15, 5, 1], defaults),
-            new("Generous", "Twice as many reds, with better odds for the top tiers.", 2, [100, 60, 30, 14, 8], defaults),
-            new("Jackpot", "Six times as many reds, and even Legendary turns up often.", 6, [100, 80, 60, 40, 25], defaults),
+            new("Hardcore", "Half as many reds, and Legendary is 4 times rarer still.", 0.5, [100, 45, 15, 5, 1, 0.5], defaults),
+            new("Generous", "Twice as many reds, with better odds for the top tiers.", 2, [100, 60, 30, 14, 8, 4], defaults),
+            new("Jackpot", "Six times as many reds, and even Legendary turns up often.", 6, [100, 80, 60, 40, 25, 15], defaults),
         ];
         _maps = Settings.Maps.Union(_draft.TechMaps).OrderBy(MapName).ToList();
     }
@@ -302,9 +302,10 @@
         var weight = _draft.Weight(rarity);
         var common = _draft.Weight("Common");
         var count = Settings.Items.Count(i => i.Rarity == rarity);
-        return weight <= 0 ? $"{count} items. This tier never spawns."
-            : rarity == "Common" || common <= 0 ? $"{count} items."
-            : $"{count} items. Each one is {(common / weight).ToString("0.#", CultureInfo.InvariantCulture)} times rarer than a Common red.";
+        var items = count == 1 ? "1 item" : $"{count} items";
+        return weight <= 0 ? $"{items}. This tier never spawns."
+            : rarity == "Common" || common <= 0 ? $"{items}."
+            : $"{items}. Each one is {(common / weight).ToString("0.#", CultureInfo.InvariantCulture)} times rarer than a Common red.";
     }
 
     private string ShareText(RedItem item)

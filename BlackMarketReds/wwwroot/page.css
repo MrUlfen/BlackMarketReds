@@ -55,7 +55,7 @@
 .bmr-items b { margin-top: 6px; line-height: 1.25; font-weight: 700; }
 .bmr-items span { margin: 2px 0; font-size: 13px; font-weight: 700; }
 .bmr-items .off { background: #0b0b0d; } .bmr-items .off img { filter: grayscale(1); opacity: .35; } .bmr-items .off b, .bmr-items .off span { color: #8b8b93; }
-.r-common { color: #d4d4d8; } .r-uncommon { color: #6ee27d; } .r-rare { color: #6ea8ff; } .r-epic { color: #c98bff; } .r-legendary { color: #ffb230; }
+.r-common { color: #d4d4d8; } .r-uncommon { color: #6ee27d; } .r-rare { color: #6ea8ff; } .r-epic { color: #c98bff; } .r-legendary { color: #ffb230; } .r-mythical { color: #ff5c8d; }
 .bmr-bar { position: sticky; bottom: 0; z-index: 20; margin: 0 -1px; border: 1px solid #3f3f46; border-bottom: 0; border-radius: 10px 10px 0 0; background: #151518; box-shadow: 0 -12px 30px rgba(0, 0, 0, .5); }
 .bmr-bar > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 11px 24px; }
 .bmr-bar small { flex: 1 1 220px; }

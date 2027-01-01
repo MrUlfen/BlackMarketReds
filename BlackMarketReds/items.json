@@ -978,5 +978,19 @@
     "weightKg": 1.6,
     "handbookPrice": 9600000,
     "fleaPrice": 10370000
+  },
+  {
+    "id": "6955b2d106d8c3d550bdd6be",
+    "category": "tech",
+    "rarity": "Mythical",
+    "name": "Lost AI Thumb Drive",
+    "shortName": "Lost AI",
+    "description": "An ordinary thumb drive with a strip of tape on it. TerraGroup lost an AI the same week Tushonka was sealed off, and a courier was shot trying to carry this out of the city. It has been changing pockets ever since. Who knows who owns it now.",
+    "bundle": "assets/content/items/barter/blackmarketreds/item_red_lost_ai_drive.bundle",
+    "width": 1,
+    "height": 1,
+    "weightKg": 0.02,
+    "handbookPrice": 25000000,
+    "fleaPrice": 27000000
   }
 ]

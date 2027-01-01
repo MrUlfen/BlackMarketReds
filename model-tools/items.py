@@ -1433,3 +1433,31 @@ def _up(it):
     def f(m):f0(m);x(m);rich(m)
     it['f']=f
 for _i in I[55:]:_up(_i)
+
+# ================= Mythical: one of a kind =================
+@item('lost_ai_drive','Lost AI Thumb Drive','Lost AI',"An ordinary thumb drive with a strip of tape on it. TerraGroup lost an AI the same week Tushonka was sealed off, and a courier was shot trying to carry this out of the city. It has been changing pockets ever since. Who knows who owns it now.",25000000,1,1,.02,-26,46)
+def _(m):
+    D=rot(ay=20);o=np.array([0,.56,0]);P=lambda x,y,z:D@np.array((x,y,z),float)+o;K=dict(M=D)
+    SH=metal((.115,.12,.125),.75,1.,.42,.35,.07);PL=flat((.05,.052,.056),.35,.25);ST=metal((.50,.51,.52),.7,1.1,.55,.6,.08)
+    def sec(x,h,w,r=.3):a=np.linspace(0,np.pi/2,5);return [(x,sy*(h-r+r*np.sin(t)),sz*(w-r+r*np.cos(t))) for sy in(-1,1) for sz in(-1,1) for t in a]
+    m.hull(sec(-2.55,.34,.90,.2)+sec(-2.35,.44,1.04)+sec(1.95,.44,1.04)+sec(2.1,.38,.98,.24),SH,t=o,imp=1.5,**K)
+    for i in range(6):m.box(.10,.05,1.5,PL,.02,t=P(-2.02+i*.19,.435,0),**K)                # thumb grip
+    m.hull(sec(2.05,.34,.90,.2)+sec(2.3,.32,.86,.2),PL,t=o,**K)
+    for s in(-1,1):m.box(1.35,.045,1.20,ST,.012,t=P(2.93,s*.205,0),imp=1.3,**K);m.box(1.35,.455,.045,ST,.012,t=P(2.93,0,s*.578),**K);m.box(.24,.02,.22,flat((.02,.02,.022)),.004,t=P(3.10,.222,s*.27),**K)
+    m.box(1.26,.14,1.04,PL,.015,t=P(2.90,.09,0),**K)
+    for i in range(4):m.box(1.0,.02,.13,BRASS,.004,t=P(2.96,.012,-.36+i*.24),**K)
+    # tape with the last guess at what is on it
+    def T(im,d,F):
+        g=np.random.default_rng(4);e=lambda x,s:[(x+s*int(g.integers(0,13)),y) for y in range(0,301,15)];d.polygon(e(8,1)+e(611,-1)[::-1],fill=(196,182,138))
+        for y in range(0,300,7):d.line([20,y,600,y],fill=(186,171,128))
+        t=Image.new('L',(620,300));q=ImageDraw.Draw(t);q.text((306,98),'LOST AI',font=F(112),fill=235,anchor='mm');q.text((306,214),'whose?',font=F(84,False,False),fill=215,anchor='mm');t=t.rotate(3.5,resample=Image.BICUBIC);im.paste((28,30,44,255),(0,0),t)
+    m.box(2.35,.03,1.42,_dec0(card((.56,.50,.36),(.68,.61,.45)),art(620,300,T),1,.015,2.34,1.40,2,1),.006,M=D@rot(ay=-2.5),t=P(.55,.452,.0),imp=2.8)
+    m.cyl(.055,-.01,.03,_glow0((.95,.16,.08)),12,t=P(-.80,.44,.72),imp=1.5,**K);m.torus(.085,.02,PL,16,6,t=P(-.80,.445,.72),**K)
+    # short cord through the end loop
+    m.tube(np.array([P(-2.45,0,-.42),P(-2.78,0,-.34),P(-2.90,0,0),P(-2.78,0,.34),P(-2.45,0,.42)]),.11,ST,10)
+    CO=lambda c:(np.array((.17,.18,.13))*(.7+.6*np.abs(np.sin(c['v']*150+c['u']*6.28)))[:,None],.12,.08)
+    q=spline([P(-2.70,-.02,.05),P(-3.05,.10,-.05),P(-3.55,-.25,-.55),P(-3.45,-.44,-1.35),P(-2.6,-.45,-1.75),P(-1.9,-.45,-1.55)],10);r_=spline([P(-2.80,-.10,.0),P(-3.15,-.10,-.35),P(-3.25,-.42,-1.05),P(-2.6,-.45,-1.45),P(-1.9,-.45,-1.50)],10)
+    m.tube(q,.075,CO,8);m.tube(r_,.075,CO,8);m.sphere(.17,CO,12,t=P(-1.84,-.40,-1.52));m.tube(np.array([P(-1.8,-.43,-1.5),P(-1.35,-.47,-1.42)]),np.array([[.07,.07],[.12,.05]]),CO,8)
+    worn(m,amt=.45)
+I[-1]['rarity']='Mythical';TECH=set(TECH)|{'lost_ai_drive'}
+assert len(I)==71

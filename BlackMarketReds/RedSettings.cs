@@ -11,7 +11,7 @@ namespace BlackMarketReds;
 
 public sealed record RedConfig
 {
-    public static readonly string[] Rarities = ["Common", "Uncommon", "Rare", "Epic", "Legendary"];
+    public static readonly string[] Rarities = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythical"];
 
     public bool Enabled { get; init; } = true;
     public double SpawnMultiplier { get; init; } = 1.0;
@@ -26,7 +26,7 @@ public sealed record RedConfig
     public double MedicalLooseChancePercent { get; init; } = 1.0;
     public Dictionary<string, double> RarityWeights { get; init; } = new()
     {
-        ["Common"] = 100, ["Uncommon"] = 50, ["Rare"] = 20, ["Epic"] = 8, ["Legendary"] = 4,
+        ["Common"] = 100, ["Uncommon"] = 50, ["Rare"] = 20, ["Epic"] = 8, ["Legendary"] = 4, ["Mythical"] = 2,
     };
 
     /// <summary>Ids of reds that exist but never spawn.</summary>
@@ -34,6 +34,18 @@ public sealed record RedConfig
 
     public double Weight(string rarity) =>
         RarityWeights.FirstOrDefault(w => string.Equals(w.Key, rarity, StringComparison.OrdinalIgnoreCase)).Value;
+
+    /// <summary>Takes tiers that are missing here from other settings, so files from before a tier existed keep working.</summary>
+    public RedConfig WithMissingTiers(RedConfig other)
+    {
+        var weights = new Dictionary<string, double>(RarityWeights ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var rarity in Rarities)
+        {
+            weights.TryAdd(rarity, other.Weight(rarity));
+        }
+
+        return this with { RarityWeights = weights };
+    }
 
     /// <summary>A chance from the config with the master switch and the multiplier applied.</summary>
     public double Chance(double percent) => Enabled ? Math.Clamp(percent * SpawnMultiplier, 0, 95) : 0;
@@ -188,7 +200,7 @@ public sealed class RedSettings(ModHelper modHelper, LocationTable locationTable
     {
         try
         {
-            return (JsonSerializer.Deserialize<RedConfig>(File.ReadAllText(System.IO.Path.Combine(Folder, "config.json")), Json) ?? new RedConfig()).Cleaned();
+            return (JsonSerializer.Deserialize<RedConfig>(File.ReadAllText(System.IO.Path.Combine(Folder, "config.json")), Json) ?? new RedConfig()).WithMissingTiers(new RedConfig()).Cleaned();
         }
         catch (Exception ex)
         {
@@ -215,7 +227,7 @@ public sealed class RedSettings(ModHelper modHelper, LocationTable locationTable
                 merged[key] = value?.DeepClone();
             }
 
-            return (merged.Deserialize<RedConfig>(Json) ?? defaults).Cleaned();
+            return (merged.Deserialize<RedConfig>(Json) ?? defaults).WithMissingTiers(defaults).Cleaned();
         }
         catch (Exception ex)
         {

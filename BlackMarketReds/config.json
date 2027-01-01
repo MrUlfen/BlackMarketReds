@@ -13,7 +13,8 @@
     "Uncommon": 50,
     "Rare": 20,
     "Epic": 8,
-    "Legendary": 4
+    "Legendary": 4,
+    "Mythical": 2
   },
 
   // TREASURE (30 items, all maps): chance (percent) that one item rolled in a jewelry-capable
@@ -21,7 +22,7 @@
   "containerChancePercent": 0.6,
   "looseChancePercent": 1.5,
 
-  // TECH (15 items): only on these maps, in PC blocks, technical crates and loose electronics spots.
+  // TECH (16 items): only on these maps, in PC blocks, technical crates and loose electronics spots.
   // Other map names: bigmap (Customs), interchange, lighthouse, shoreline, tarkovstreets, woods.
   "techMaps": ["laboratory", "laboratory_dark", "laboratory_event", "rezervbase", "icebreaker"],
   "techContainerChancePercent": 1.0,

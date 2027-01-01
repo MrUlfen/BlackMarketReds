@@ -19,7 +19,7 @@ public sealed record BlackMarketRedsMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "BlackMarketReds";
     public string Author { get; init; } = "BlackMarketReds";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.6.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.7.0");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; }
