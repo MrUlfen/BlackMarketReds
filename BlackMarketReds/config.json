@@ -1,4 +1,11 @@
 {
+  // You can change all of this on the mod's page in the launcher, or at https://127.0.0.1:6969/black-market-reds
+  // Changes made there are saved in config.user.json, which wins over this file.
+  "enabled": true,
+
+  // Multiplies every spawn chance below. 2 = twice as many reds.
+  "spawnMultiplier": 1.0,
+
   // RARITY: how common each tier is compared to the others. Higher = more common, 0 = never spawns.
   // Each item's tier is the "rarity" value in items.json.
   "rarityWeights": {

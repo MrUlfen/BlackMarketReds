@@ -1,0 +1,335 @@
+@page "/black-market-reds"
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using SPTarkov.Server.Web.Layout
+@layout BaseMudBlazorLayout
+@attribute [Authorize(Policy = "Administrator")]
+@inject RedSettings Settings
+
+<PageTitle>Black Market Reds</PageTitle>
+<link rel="stylesheet" href="/BlackMarketReds/page.css?v=@Version" />
+
+<div class="bmr">
+    <header class="bmr-panel bmr-head">
+        <div class="bmr-head-text">
+            <div class="bmr-kicker">SPT server mod configuration</div>
+            <h1><img src="/BlackMarketReds/reds/panacea.webp" alt="" />Black Market Reds <span class="bmr-pill">v@(Version)</span></h1>
+            <p>Choose how often reds spawn, how rare each tier is, where tech items appear and which items you want. Changes are used from your next raid.</p>
+        </div>
+        <div class="bmr-stats">
+            <div><span>Status</span><b class="@(_draft.Enabled ? "on" : "off")">@(_draft.Enabled ? "Enabled" : "Disabled")</b></div>
+            <div><span>Preset</span><b>@(ActivePreset?.Name ?? "Custom")</b></div>
+            <div><span>Reds</span><b>@Settings.Items.Count items</b></div>
+            <div><span>Turned off</span><b>@_draft.DisabledItems.Count</b></div>
+        </div>
+    </header>
+
+    <nav class="bmr-panel bmr-tabs" role="tablist">
+        @foreach (var tab in Tabs)
+        {
+            <button type="button" role="tab" aria-selected="@(_tab == tab ? "true" : "false")" class="@(_tab == tab ? "active" : "")" @onclick="() => _tab = tab">@tab</button>
+        }
+    </nav>
+
+    @if (_tab == Tabs[0])
+    {
+        <section class="bmr-panel">
+            <h2>Master switch and preset</h2>
+            <p class="bmr-sub">Pick how the loot should feel. You can fine-tune everything afterwards.</p>
+            <div class="bmr-row">
+                <div><b id="l-on">Let reds spawn</b><small>Turning this off stops new reds from spawning. Reds you already own stay in your stash.</small></div>
+                <button type="button" role="switch" aria-labelledby="l-on" aria-checked="@(_draft.Enabled ? "true" : "false")" class="bmr-switch @(_draft.Enabled ? "on" : "")" @onclick="() => Change(_draft with { Enabled = !_draft.Enabled })"><i></i></button>
+            </div>
+            <h3>Balance preset</h3>
+            <div class="bmr-presets">
+                @foreach (var preset in _presets)
+                {
+                    <button type="button" aria-pressed="@(ActivePreset == preset ? "true" : "false")" class="@(ActivePreset == preset ? "active" : "")" @onclick="() => Change(preset.Apply(_draft))">
+                        <b>@preset.Name</b><small>@preset.Text</small>
+                    </button>
+                }
+                <div class="@(ActivePreset is null ? "active" : "")"><b>Custom</b><small>Your own numbers. Chosen by itself when you change a chance or a rarity below.</small></div>
+            </div>
+        </section>
+
+        <section class="bmr-panel">
+            <h2>Overall amount</h2>
+            <p class="bmr-sub">Applied on top of the preset and every spawn chance.</p>
+            <div class="bmr-row">
+                <div><b id="l-mul">Spawn multiplier</b><small>1 is normal, 2 is twice as many reds, 0.5 is half.</small></div>
+                @Number("l-mul", _draft.SpawnMultiplier, 0, 100, 0.25, "x", v => _draft with { SpawnMultiplier = v })
+            </div>
+        </section>
+
+        <section class="bmr-panel">
+            <h2>Rarity</h2>
+            <p class="bmr-sub">How common each tier is compared to the others. Higher is more common, and 0 means the tier never spawns.</p>
+            @foreach (var rarity in RedConfig.Rarities)
+            {
+                <div class="bmr-row">
+                    <div><b id="l-@rarity" class="r-@rarity.ToLowerInvariant()">@rarity</b><small>@RarityText(rarity)</small></div>
+                    @Number("l-" + rarity, _draft.Weight(rarity), 0, 100000, 1, "", v => _draft with { RarityWeights = new Dictionary<string, double>(_draft.RarityWeights) { [rarity] = v } })
+                </div>
+            }
+        </section>
+    }
+    else if (_tab == Tabs[1])
+    {
+        <section class="bmr-panel">
+            <h2>Spawn chances</h2>
+            <p class="bmr-sub">The chance that one piece of loot in that kind of spot is a red from the group. These add up over a whole map, so small numbers go a long way.</p>
+            @foreach (var group in _groups)
+            {
+                <h3>@group.Name <em>@Settings.Items.Count(i => i.Category == group.Category) items</em></h3>
+                <div class="bmr-row">
+                    <div><b id="l-c-@group.Category">In containers</b><small>@group.Containers</small></div>
+                    @Number("l-c-" + group.Category, group.GetContainer(_draft), 0, 95, 0.1, "%", v => group.SetContainer(_draft, v))
+                </div>
+                <div class="bmr-row">
+                    <div><b id="l-l-@group.Category">Lying around</b><small>@group.Loose</small></div>
+                    @Number("l-l-" + group.Category, group.GetLoose(_draft), 0, 95, 0.1, "%", v => group.SetLoose(_draft, v))
+                </div>
+            }
+        </section>
+
+        <section class="bmr-panel">
+            <h2>Maps with tech reds</h2>
+            <p class="bmr-sub">Tech reds only spawn on the maps you pick here. All other reds can spawn on every map.</p>
+            <div class="bmr-maps">
+                @foreach (var map in _maps)
+                {
+                    var on = _draft.TechMaps.Contains(map);
+                    <button type="button" aria-pressed="@(on ? "true" : "false")" class="@(on ? "active" : "")" @onclick="() => ToggleMap(map)">@MapName(map)</button>
+                }
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="bmr-panel">
+            <h2>All items</h2>
+            <p class="bmr-sub">Turn off the reds you do not want to find. A red that is off keeps working if you already own it.</p>
+            <div class="bmr-filter">
+                <input type="search" placeholder="Search for a red" aria-label="Search for a red" value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" />
+                <select aria-label="Group" @onchange="e => _group = e.Value?.ToString() ?? string.Empty">
+                    <option value="">All groups</option>
+                    @foreach (var group in _groups)
+                    {
+                        <option value="@group.Category" selected="@(_group == group.Category)">@group.Name</option>
+                    }
+                </select>
+                <select aria-label="Rarity" @onchange="e => _rarity = e.Value?.ToString() ?? string.Empty">
+                    <option value="">All rarities</option>
+                    @foreach (var rarity in RedConfig.Rarities)
+                    {
+                        <option value="@rarity" selected="@(_rarity == rarity)">@rarity</option>
+                    }
+                </select>
+                <button type="button" class="bmr-btn" disabled="@(!Shown.Any())" @onclick="() => SetShown(true)">Turn on shown</button>
+                <button type="button" class="bmr-btn" disabled="@(!Shown.Any())" @onclick="() => SetShown(false)">Turn off shown</button>
+            </div>
+            <div class="bmr-items">
+                @foreach (var item in Shown)
+                {
+                    var on = !_draft.DisabledItems.Contains(item.Id);
+                    <button type="button" @key="item.Id" role="switch" aria-checked="@(on ? "true" : "false")" class="@(on ? "" : "off")" title="@item.Description" @onclick="() => ToggleItem(item)">
+                        <img src="/BlackMarketReds/reds/@item.Picture" alt="" loading="lazy" width="96" height="96" />
+                        <b>@item.Name</b>
+                        <span class="r-@item.Rarity.ToLowerInvariant()">@item.Rarity</span>
+                        <small>@item.HandbookPrice.ToString("N0", CultureInfo.InvariantCulture) RUB</small>
+                        <small>@(on ? ShareText(item) : "Turned off")</small>
+                    </button>
+                }
+            </div>
+            @if (!Shown.Any())
+            {
+                <p class="bmr-sub">No reds match your search.</p>
+            }
+        </section>
+    }
+
+    <footer class="bmr-bar">
+        <div>
+            <span class="bmr-state @(_error is not null ? "bad" : Dirty ? "wait" : "")" role="status">@(_error is not null ? "Not saved" : Dirty ? "Unsaved changes" : "Saved")</span>
+            <small>@(_error ?? (Dirty ? "Press Save to use them from your next raid." : "Your changes are stored in config.user.json, so updates of the mod keep them."))</small>
+            <span class="bmr-actions">
+                <button type="button" class="bmr-btn danger" disabled="@(!Dirty && Same(_saved, Settings.Defaults))" @onclick="Reset">@(_confirmReset ? "Press again to reset" : "Reset to default")</button>
+                <button type="button" class="bmr-btn" disabled="@(!Dirty)" @onclick="Discard">Discard</button>
+                <button type="button" class="bmr-btn save" disabled="@(!Dirty)" @onclick="Save">Save</button>
+            </span>
+        </div>
+    </footer>
+</div>
+
+@code {
+    private sealed record Group(string Category, string Name, string Containers, string Loose,
+        Func<RedConfig, double> GetContainer, Func<RedConfig, double, RedConfig> SetContainer,
+        Func<RedConfig, double> GetLoose, Func<RedConfig, double, RedConfig> SetLoose);
+
+    private sealed record Preset(string Name, string Text, double Amount, double[] Weights, RedConfig Defaults)
+    {
+        public RedConfig Apply(RedConfig config)
+        {
+            double Scale(double value) => Math.Round(Math.Min(95, value * Amount), 4);
+            return config with
+            {
+                ContainerChancePercent = Scale(Defaults.ContainerChancePercent),
+                LooseChancePercent = Scale(Defaults.LooseChancePercent),
+                TechContainerChancePercent = Scale(Defaults.TechContainerChancePercent),
+                TechLooseChancePercent = Scale(Defaults.TechLooseChancePercent),
+                DocumentContainerChancePercent = Scale(Defaults.DocumentContainerChancePercent),
+                DocumentLooseChancePercent = Scale(Defaults.DocumentLooseChancePercent),
+                MedicalContainerChancePercent = Scale(Defaults.MedicalContainerChancePercent),
+                MedicalLooseChancePercent = Scale(Defaults.MedicalLooseChancePercent),
+                RarityWeights = RedConfig.Rarities.Select((r, i) => (r, Weights.Length > 0 ? Weights[i] : Defaults.Weight(r))).ToDictionary(x => x.r, x => x.Item2),
+            };
+        }
+    }
+
+    private static readonly string Version = typeof(RedSettings).Assembly.GetName().Version?.ToString(3) ?? string.Empty;
+    private static readonly string[] Tabs = ["General", "Spawns and maps", "Items"];
+
+    private static readonly Group[] _groups =
+    [
+        new("treasure", "Treasure", "Safes and other containers that can hold jewelry.", "Spots where jewelry can spawn.",
+            c => c.ContainerChancePercent, (c, v) => c with { ContainerChancePercent = v }, c => c.LooseChancePercent, (c, v) => c with { LooseChancePercent = v }),
+        new("tech", "Tech", "PC blocks and technical crates, on the tech maps below.", "Spots where electronics can spawn, on the tech maps below.",
+            c => c.TechContainerChancePercent, (c, v) => c with { TechContainerChancePercent = v }, c => c.TechLooseChancePercent, (c, v) => c with { TechLooseChancePercent = v }),
+        new("document", "Documents", "Drawers and safes.", "Spots where intelligence folders can spawn.",
+            c => c.DocumentContainerChancePercent, (c, v) => c with { DocumentContainerChancePercent = v }, c => c.DocumentLooseChancePercent, (c, v) => c with { DocumentLooseChancePercent = v }),
+        new("medical", "Medical", "Medical bags, cases and crates.", "Spots where a LEDX, defibrillator or similar can spawn.",
+            c => c.MedicalContainerChancePercent, (c, v) => c with { MedicalContainerChancePercent = v }, c => c.MedicalLooseChancePercent, (c, v) => c with { MedicalLooseChancePercent = v }),
+    ];
+
+    private static readonly Dictionary<string, string> MapNames = new()
+    {
+        ["bigmap"] = "Customs", ["factory4_day"] = "Factory (day)", ["factory4_night"] = "Factory (night)", ["interchange"] = "Interchange",
+        ["laboratory"] = "The Lab", ["laboratory_dark"] = "The Lab (dark)", ["laboratory_event"] = "The Lab (event)", ["lighthouse"] = "Lighthouse",
+        ["rezervbase"] = "Reserve", ["sandbox"] = "Ground Zero", ["sandbox_high"] = "Ground Zero (level 21+)", ["shoreline"] = "Shoreline",
+        ["tarkovstreets"] = "Streets of Tarkov", ["woods"] = "Woods", ["labyrinth"] = "The Labyrinth", ["icebreaker"] = "Icebreaker", ["terminal"] = "Terminal",
+    };
+
+    private RedConfig _draft = new();
+    private RedConfig _saved = new();
+    private List<Preset> _presets = [];
+    private List<string> _maps = [];
+    private string _tab = Tabs[0];
+    private string _search = string.Empty;
+    private string _group = string.Empty;
+    private string _rarity = string.Empty;
+    private string? _error;
+    private bool _confirmReset;
+
+    private bool Dirty => !Same(_draft, _saved);
+    private Preset? ActivePreset => _presets.FirstOrDefault(p => Same(p.Apply(_draft), _draft));
+    private List<RedItem> Shown => Settings.Items
+        .Where(i => (_group.Length == 0 || i.Category == _group) && (_rarity.Length == 0 || i.Rarity == _rarity)
+            && i.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderBy(i => Array.IndexOf(RedConfig.Rarities, i.Rarity)).ThenBy(i => i.HandbookPrice).ToList();
+
+    protected override void OnInitialized()
+    {
+        _saved = _draft = Settings.Current;
+        var defaults = Settings.Defaults;
+        _presets =
+        [
+            new("Default", "The balance the mod is made for. The best reds are very rare.", 1, [], defaults),
+            new("Hardcore", "Half as many reds, and Legendary is 4 times rarer still.", 0.5, [100, 45, 15, 5, 1], defaults),
+            new("Generous", "Twice as many reds, with better odds for the top tiers.", 2, [100, 60, 30, 14, 8], defaults),
+            new("Jackpot", "Six times as many reds, and even Legendary turns up often.", 6, [100, 80, 60, 40, 25], defaults),
+        ];
+        _maps = Settings.Maps.Union(_draft.TechMaps).OrderBy(MapName).ToList();
+    }
+
+    private static bool Same(RedConfig a, RedConfig b) =>
+        a with { RarityWeights = b.RarityWeights, TechMaps = b.TechMaps, DisabledItems = b.DisabledItems } == b
+        && RedConfig.Rarities.All(r => a.Weight(r).Equals(b.Weight(r)))
+        && a.TechMaps.ToHashSet().SetEquals(b.TechMaps) && a.DisabledItems.ToHashSet().SetEquals(b.DisabledItems);
+
+    private static string MapName(string map) => MapNames.GetValueOrDefault(map, map);
+
+    private void Change(RedConfig config)
+    {
+        _draft = config;
+        _error = null;
+        _confirmReset = false;
+    }
+
+    private void ToggleMap(string map) =>
+        Change(_draft with { TechMaps = _draft.TechMaps.Contains(map) ? _draft.TechMaps.Where(m => m != map).ToList() : [.. _draft.TechMaps, map] });
+
+    private void ToggleItem(RedItem item) =>
+        Change(_draft with { DisabledItems = _draft.DisabledItems.Contains(item.Id) ? _draft.DisabledItems.Where(i => i != item.Id).ToList() : [.. _draft.DisabledItems, item.Id] });
+
+    private void SetShown(bool on)
+    {
+        var ids = Shown.Select(i => i.Id).ToList();
+        Change(_draft with { DisabledItems = on ? _draft.DisabledItems.Except(ids).ToList() : _draft.DisabledItems.Union(ids).ToList() });
+    }
+
+    private void Save()
+    {
+        try
+        {
+            Settings.Save(_draft);
+            _saved = _draft = Settings.Current;
+            _error = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _error = $"Could not write {RedSettings.UserFile}: {ex.Message}";
+        }
+    }
+
+    private void Discard() => Change(_saved);
+
+    private void Reset()
+    {
+        if (!_confirmReset)
+        {
+            _confirmReset = true;
+            return;
+        }
+
+        Change(Settings.Defaults);
+        Save();
+    }
+
+    private string RarityText(string rarity)
+    {
+        var weight = _draft.Weight(rarity);
+        var common = _draft.Weight("Common");
+        var count = Settings.Items.Count(i => i.Rarity == rarity);
+        return weight <= 0 ? $"{count} items. This tier never spawns."
+            : rarity == "Common" || common <= 0 ? $"{count} items."
+            : $"{count} items. Each one is {(common / weight).ToString("0.#", CultureInfo.InvariantCulture)} times rarer than a Common red.";
+    }
+
+    private string ShareText(RedItem item)
+    {
+        var all = Settings.Items.Where(i => i.Category == item.Category && !_draft.DisabledItems.Contains(i.Id)).Sum(i => _draft.Weight(i.Rarity));
+        var share = all > 0 ? 100 * _draft.Weight(item.Rarity) / all : 0;
+        return $"{share.ToString("0.##", CultureInfo.InvariantCulture)}% of {item.Category} reds";
+    }
+
+    // A number field that always shows the value that is really used.
+    private RenderFragment Number(string label, double value, double min, double max, double step, string unit, Func<double, RedConfig> set) =>
+        @<span class="bmr-number">
+            <input type="number" inputmode="decimal" aria-labelledby="@label" min="@Text(min)" max="@Text(max)" step="any" value="@Text(value)" @onchange="e => SetNumber(e, min, max, set)" />
+            <i>@unit</i>
+            <button type="button" tabindex="-1" aria-label="Less" @onclick="() => Change(set(Math.Clamp(Math.Round(value - step, 4), min, max)))">&minus;</button>
+            <button type="button" tabindex="-1" aria-label="More" @onclick="() => Change(set(Math.Clamp(Math.Round(value + step, 4), min, max)))">+</button>
+        </span>;
+
+    private void SetNumber(ChangeEventArgs e, double min, double max, Func<double, RedConfig> set)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value))
+        {
+            Change(set(Math.Clamp(value, min, max)));
+        }
+    }
+
+    private static string Text(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+}

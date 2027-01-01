@@ -4,7 +4,7 @@ For SPT 5.0.x.
 
 | Folder | What it is |
 |---|---|
-| `BlackMarketReds` | Server mod 1.5.0: 70 red items with rarity tiers |
+| `BlackMarketReds` | Server mod 1.6.0: 70 red items with rarity tiers and a config page |
 | `HeartOfTheAbyss` | Server mod 1.1.1: the blue gem |
 | `model-tools` | Python scripts that create the 70 models, textures and game bundles |
 
@@ -17,16 +17,19 @@ dotnet build -c Release -p:SptRuntime="D:\Spve\SPT_Runtime"
 ```
 
 The DLL is written to `bin\Release\net10.0`. Copy it over the one in
-`SPT_Runtime\user\mods\<mod name>` while the server is closed.
+`SPT_Runtime\user\mods\<mod name>` while the server is closed. For BlackMarketReds, also copy the
+`wwwroot` folder there: it holds the style and pictures of the config page.
 
 The 3D bundles are not in this package. They are in the installed mod, under `bundles`.
 
 ## Where things are (BlackMarketReds)
 
-- `BlackMarketReds.cs`: adds the items, reads the config, applies rarity
+- `BlackMarketReds.cs`: adds the items and hooks them into the loot of every map
+- `RedSettings.cs`: reads `config.json`, puts `config.user.json` on top, saves changes
+- `RedConfigPage.razor` and `wwwroot`: the config page at `/black-market-reds`
 - `RedLoot.cs`: puts the items into containers and loose loot
 - `items.json`: names, prices, sizes, rarity
-- `config.json`: spawn chances, rarity weights, tech maps
+- `config.json`: the default spawn chances, rarity weights and tech maps
 - `bundles.json`: tells the game where the models are
 
 Do not change an item's `id` after you have used it. Saved profiles refer to it.
