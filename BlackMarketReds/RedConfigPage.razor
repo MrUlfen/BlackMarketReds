@@ -97,6 +97,10 @@
         <section class="bmr-panel">
             <h2>Maps with tech reds</h2>
             <p class="bmr-sub">Tech reds only spawn on the maps you pick here. All other reds can spawn on every map.</p>
+            @foreach (var item in Settings.Items.Where(i => i.ExtraMaps.Count > 0))
+            {
+                <p class="bmr-sub">The <b class="r-@item.Rarity.ToLowerInvariant()">@item.Name</b> also spawns on @string.Join(", ", item.ExtraMaps.Keys.Select(MapName).Order()), even when they are off here.</p>
+            }
             <div class="bmr-maps">
                 @foreach (var map in _maps)
                 {

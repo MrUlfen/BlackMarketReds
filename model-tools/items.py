@@ -1459,5 +1459,5 @@ def _(m):
     q=spline([P(-2.70,-.02,.05),P(-3.05,.10,-.05),P(-3.55,-.25,-.55),P(-3.45,-.44,-1.35),P(-2.6,-.45,-1.75),P(-1.9,-.45,-1.55)],10);r_=spline([P(-2.80,-.10,.0),P(-3.15,-.10,-.35),P(-3.25,-.42,-1.05),P(-2.6,-.45,-1.45),P(-1.9,-.45,-1.50)],10)
     m.tube(q,.075,CO,8);m.tube(r_,.075,CO,8);m.sphere(.17,CO,12,t=P(-1.84,-.40,-1.52));m.tube(np.array([P(-1.8,-.43,-1.5),P(-1.35,-.47,-1.42)]),np.array([[.07,.07],[.12,.05]]),CO,8)
     worn(m,amt=.45)
-I[-1]['rarity']='Mythical';TECH=set(TECH)|{'lost_ai_drive'}
+I[-1]['rarity']='Mythical';I[-1]['extra']=dict(sandbox=.42,sandbox_high=.35,tarkovstreets=.127);TECH=set(TECH)|{'lost_ai_drive'}
 assert len(I)==71

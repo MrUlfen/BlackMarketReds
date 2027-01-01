@@ -63,6 +63,28 @@ public static class RedLoot
 
     public static bool IsMedicalContainer(MongoId container, List<ItemDistribution> items) => MedicalContainers.Contains(container);
 
+    /// <summary>Adds every loot group to the containers of one map.</summary>
+    public static void AddAllToContainers(Dictionary<MongoId, StaticLootDetails>? loot, RedSettings settings, string? map)
+    {
+        var config = settings.Current;
+        AddToContainers(loot, settings.Spawning("treasure"), config.Chance(config.ContainerChancePercent), CanHoldJewelry);
+        AddToContainers(loot, settings.Spawning("document"), config.Chance(config.DocumentContainerChancePercent), IsDocumentContainer);
+        AddToContainers(loot, settings.Spawning("medical"), config.Chance(config.MedicalContainerChancePercent), IsMedicalContainer);
+        var (tech, share) = settings.SpawningTech(map);
+        AddToContainers(loot, tech, config.Chance(config.TechContainerChancePercent) * share, IsTechContainer);
+    }
+
+    /// <summary>Adds every loot group to the loose loot of one map.</summary>
+    public static void AddAllToLooseLoot(LooseLoot? loot, RedSettings settings, string? map, HashSet<MongoId> electronics)
+    {
+        var config = settings.Current;
+        AddToLooseLoot(loot, settings.Spawning("treasure"), config.Chance(config.LooseChancePercent), Jewelry);
+        AddToLooseLoot(loot, settings.Spawning("document"), config.Chance(config.DocumentLooseChancePercent), Intelligence);
+        AddToLooseLoot(loot, settings.Spawning("medical"), config.Chance(config.MedicalLooseChancePercent), RareMedical);
+        var (tech, share) = settings.SpawningTech(map);
+        AddToLooseLoot(loot, tech, config.Chance(config.TechLooseChancePercent) * share, electronics);
+    }
+
     /// <summary>Splits one combined chance between the reds, by spawn weight.</summary>
     private static double Share(double total, double chancePercent, double weight, double allWeights) =>
         total * chancePercent / (100 - chancePercent) * weight / allWeights;

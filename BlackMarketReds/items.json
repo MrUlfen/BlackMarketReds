@@ -991,6 +991,11 @@
     "height": 1,
     "weightKg": 0.02,
     "handbookPrice": 25000000,
-    "fleaPrice": 27000000
+    "fleaPrice": 27000000,
+    "extraMaps": {
+      "sandbox": 0.42,
+      "sandbox_high": 0.35,
+      "tarkovstreets": 0.127
+    }
   }
 ]

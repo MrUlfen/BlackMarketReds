@@ -93,6 +93,12 @@ public sealed record RedItem
     public double HandbookPrice { get; init; }
     public double FleaPrice { get; init; }
 
+    /// <summary>
+    /// Maps where this item also spawns when its group does not, and how its weight is scaled there.
+    /// Big maps have more loot spots, so a lower number keeps the item equally rare.
+    /// </summary>
+    public Dictionary<string, double> ExtraMaps { get; init; } = [];
+
     /// <summary>File name of the picture on the config page.</summary>
     public string Picture => System.IO.Path.GetFileNameWithoutExtension(Bundle).Replace("item_red_", "") + ".webp";
 }
@@ -154,6 +160,26 @@ public sealed class RedSettings(ModHelper modHelper, LocationTable locationTable
             .Select(i => (new MongoId(i.Id), config.Weight(i.Rarity)))
             .Where(i => i.Item2 > 0)
             .ToList();
+    }
+
+    /// <summary>The tech reds for one map, and the share of the tech chance that they get there.</summary>
+    public (List<(MongoId Id, double Weight)> Reds, double Share) SpawningTech(string? map)
+    {
+        var all = Spawning("tech");
+        var total = all.Sum(r => r.Weight);
+        if (map is null || total <= 0)
+        {
+            return ([], 0);
+        }
+
+        var factors = Items.Where(i => i.ExtraMaps.ContainsKey(map)).ToDictionary(i => new MongoId(i.Id), i => Math.Max(0, i.ExtraMaps[map]));
+        var techMap = Current.TechMaps.Contains(map);
+        var reds = all
+            .Where(r => techMap || factors.ContainsKey(r.Id))
+            .Select(r => (r.Id, Weight: r.Weight * factors.GetValueOrDefault(r.Id, 1)))
+            .Where(r => r.Weight > 0)
+            .ToList();
+        return (reds, Math.Min(1, reds.Sum(r => r.Weight) / total));
     }
 
     /// <summary>Saves the settings and uses them for every raid that is loaded from now on.</summary>

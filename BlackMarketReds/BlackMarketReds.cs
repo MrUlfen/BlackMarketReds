@@ -19,7 +19,7 @@ public sealed record BlackMarketRedsMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "BlackMarketReds";
     public string Author { get; init; } = "BlackMarketReds";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.7.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.7.1");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; }
@@ -118,28 +118,12 @@ public sealed class BlackMarketRedsMod(
 
             location.StaticLoot?.AddTransformer(loot =>
             {
-                var config = settings.Current;
-                RedLoot.AddToContainers(loot, settings.Spawning("treasure"), config.Chance(config.ContainerChancePercent), RedLoot.CanHoldJewelry);
-                RedLoot.AddToContainers(loot, settings.Spawning("document"), config.Chance(config.DocumentContainerChancePercent), RedLoot.IsDocumentContainer);
-                RedLoot.AddToContainers(loot, settings.Spawning("medical"), config.Chance(config.MedicalContainerChancePercent), RedLoot.IsMedicalContainer);
-                if (map is not null && config.TechMaps.Contains(map))
-                {
-                    RedLoot.AddToContainers(loot, settings.Spawning("tech"), config.Chance(config.TechContainerChancePercent), RedLoot.IsTechContainer);
-                }
-
+                RedLoot.AddAllToContainers(loot, settings, map);
                 return loot;
             });
             location.LooseLoot?.AddTransformer(loot =>
             {
-                var config = settings.Current;
-                RedLoot.AddToLooseLoot(loot, settings.Spawning("treasure"), config.Chance(config.LooseChancePercent), RedLoot.Jewelry);
-                RedLoot.AddToLooseLoot(loot, settings.Spawning("document"), config.Chance(config.DocumentLooseChancePercent), RedLoot.Intelligence);
-                RedLoot.AddToLooseLoot(loot, settings.Spawning("medical"), config.Chance(config.MedicalLooseChancePercent), RedLoot.RareMedical);
-                if (map is not null && config.TechMaps.Contains(map))
-                {
-                    RedLoot.AddToLooseLoot(loot, settings.Spawning("tech"), config.Chance(config.TechLooseChancePercent), electronics);
-                }
-
+                RedLoot.AddAllToLooseLoot(loot, settings, map, electronics);
                 return loot;
             });
         }

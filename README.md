@@ -4,7 +4,7 @@ For SPT 5.0.x.
 
 | Folder | What it is |
 |---|---|
-| `BlackMarketReds` | Server mod 1.7.0: 71 red items with rarity tiers and a config page |
+| `BlackMarketReds` | Server mod 1.7.1: 71 red items with rarity tiers and a config page |
 | `HeartOfTheAbyss` | Server mod 1.1.1: the blue gem |
 | `model-tools` | Python scripts that create the 71 models, textures and game bundles |
 
