@@ -1,4 +1,7 @@
 from kit import *
+import os
+def font_file(name):                                            # this folder first, then the system fonts
+    import glob;return (glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),name+'.ttf')) or glob.glob(f'/usr/share/fonts/**/{name}.ttf',recursive=True))[0]
 # ---------- materials: return colour, gloss, specular
 def metal(base,dark=.75,f=.8,gl=.55,sp=.7,scr=.06):
     base=np.array(base)
@@ -644,7 +647,7 @@ def worn(m,**k):
         if p['gem'] is None:p['mat']=aged(p['mat'],**k)
 def page(W,H,draw,bg=(222,214,188)):
     im=Image.new('RGB',(W,H),bg);d=ImageDraw.Draw(im);import glob
-    def F(s,mono=False,bold=True):return ImageFont.truetype(glob.glob('/usr/share/fonts/**/DejaVuSans'+('Mono' if mono else '')+('-Bold' if bold else '')+'.ttf',recursive=True)[0],int(s))
+    def F(s,mono=False,bold=True):return ImageFont.truetype(font_file('DejaVuSans'+('Mono' if mono else '')+('-Bold' if bold else '')),int(s))
     draw(im,d,F);return np.asarray(im)/255.
 def lines(d,x0,x1,y,n,dy,col=(60,56,52),seed=1,w=5):
     r=np.random.default_rng(seed)
@@ -659,6 +662,7 @@ def stamp(im,t,xy,s,col,ang,F,box=True):
     if box:q.rectangle([4,4,w-5,h-5],outline=215,width=7)
     a=np.asarray(l)*(.45+.55*(np.random.default_rng(3).random((h//6+1,w//6+1)).repeat(6,0).repeat(6,1)[:h,:w]>.22));l=Image.fromarray(a.astype('u1')).rotate(ang,expand=True,resample=Image.BICUBIC);im.paste(Image.new('RGB',l.size,col),(int(xy[0]-l.width/2),int(xy[1]-l.height/2)),l)
 def shot(img,sx,sz,edge=(.78,.74,.62),face=1,gl=.15,sp=.1,stain=.45,sg=1):
+    img=np.asarray(Image.fromarray((img*255).round().astype('u1')).resize((img.shape[1]*3,img.shape[0]*3),Image.LANCZOS))/255.
     H,W=img.shape[:2]
     def m(c):
         q=c['Q'];n=noise(q,1.6,4);ax=2 if face==1 else 1
@@ -899,3 +903,533 @@ for _k,_v in NEW.items():
     for _i in _v.split(): next(x for x in I if x['key']==_i)['rarity']=_k
 DOCS=set('personnel_file evacuation_list usec_contract bear_orders bunker_blueprints access_ledger field_journal bearer_bonds black_dossier norvinsk_agreement'.split())
 assert len(I)==55 and all('rarity' in x for x in I) and len({x['key'] for x in I})==55
+
+# ================= Medical pack: clean, modern medical valuables =================
+def clean(m):pass
+CYA,AMB,VIO,LIM=(.10,.78,.86),(.95,.55,.10),(.62,.24,.92),(.35,.85,.30)
+def art(W,H,draw):
+    im=Image.new('RGBA',(W,H),(0,0,0,0));d=ImageDraw.Draw(im);import glob
+    def F(s,mono=False,bold=True):return ImageFont.truetype(font_file('DejaVuSans'+('Mono' if mono else '')+('-Bold' if bold else '')),int(s))
+    draw(im,d,F);return np.asarray(im)/255.
+def put(base,img,u,v):
+    H,W=img.shape[:2];ok=(u>=0)&(u<1)&(v>=0)&(v<1);p=img[np.clip((v*H).astype(int),0,H-1),np.clip((u*W).astype(int),0,W-1)];return lerp(base,p[:,:3],p[:,3]*ok)
+def dec(mat,img,ax,at,su,sv,va,vs=1,off=(0,0),wear=0.):        # print on one flat face: axis, face position, size, vertical axis
+    def m(c):
+        col,g,s=mat(c);q=c['Q'];col=np.asarray(col)*np.ones((len(q),3))
+        if np.abs(q[:,ax]-at).max()<2e-3:
+            n=put(col,img,.5+(q[:,2 if ax==0 else 0]-off[0])/su,.5-vs*(q[:,va]-off[1])/sv);col=lerp(n,col,wear*step(noise(q+21,1.7,4),.56,.68))
+        return col,g,s
+    return m
+def wrap(mat,img,y0,y1,span,wear=0.):                           # label round a lathe part, facing the camera
+    def m(c):
+        col,g,s=mat(c);q=c['Q'];col=np.asarray(col)*np.ones((len(q),3));a=(np.arctan2(q[:,2],q[:,0])+np.pi/2+np.pi)%(2*np.pi)-np.pi;n=put(col,img,.5+a/span,1-(q[:,1]-y0)/(y1-y0));return lerp(n,col,wear*step(noise(q+5,1.9,4),.58,.7)),g,s
+    return m
+cross=lambda d,x,y,r,col:(d.rectangle([x-r,y-r*.33,x+r,y+r*.33],fill=col),d.rectangle([x-r*.33,y-r,x+r*.33,y+r],fill=col))
+SS=metal((.70,.72,.75),.88,.6,.8,.85,.03);TI=metal((.50,.53,.60),.88,.7,.75,.8,.03);PLW=flat((.84,.86,.88),.65,.5);PLG=flat((.50,.54,.58),.6,.45);OLV=PLW;RUB=flat((.07,.075,.085),.6,.4);VEL=lambda c:(lerp((.05,.09,.22),(.09,.15,.33),noise(c['P'],3.,3)),.15,.12);FOAM=lambda c:(np.array((.105,.105,.11))*(.75+.5*noise(c['P'],11,2))[:,None],.08,.05)
+def tray(m,w,h,l,mat,lin,th=.22,front=None):                     # open box standing on y=0
+    m.box(w,th,l,mat,.05,t=(0,th/2,0));m.box(w-2*th,.06,l-2*th,lin,.01,t=(0,th+.02,0),imp=1.3)
+    for s in(-1,1):m.box(th,h,l,mat,.05,t=(s*(w-th)/2,h/2,0))
+    m.box(w,h,th,front or mat,.05,t=(0,h/2,-(l-th)/2),imp=1.3);m.box(w,h,th,mat,.05,t=(0,h/2,(l-th)/2))
+def lid(m,w,h,l,y,mat,ang=104,inner=None):                       # hinged at the back edge, standing open
+    M=rot(ax=ang);o=np.array([0,y,l/2]);P=lambda *p:M@np.array(p,float)+o
+    m.box(w,.2,l,mat,.05,M=M,t=P(0,h-.1,-l/2));m.box(w-.3,.05,l-.3,inner or mat,.01,M=M,t=P(0,h-.24,-l/2),imp=1.9)
+    for s in(-1,1):m.box(.2,h,l,mat,.05,M=M,t=P(s*(w-.2)/2,h/2,-l/2))
+    m.box(w,h,.2,mat,.05,M=M,t=P(0,h/2,-l+.1));m.box(w,h,.2,mat,.05,M=M,t=P(0,h/2,-.1))
+def rods(m,M,t,segs,mat,seg=14,**k): m.lathe([np.array(c,float) for c in segs],mat,seg,M=M,t=t,**k)
+LZ=rot(ax=90)                                                   # lay a standing part down along z
+def glassy(col,top,liq,lev,fr=0.):
+    def m(c):
+        q=c['Q'];y=q[:,1];a=np.arctan2(q[:,2],q[:,0]);g=lerp(np.array(col)*.75,np.minimum(np.array(col)*1.25,1),step(np.cos(a*2+.5),-.2,1));g=np.where((y<lev)[:,None],np.array(liq)*(.8+.4*step(np.cos(a*2+.5),-.2,1))[:,None],g);return lerp(g,np.tile((.72,.76,.78),(len(q),1)),fr*step(noise(q,2.2,4),.42,.6)),.9,.85
+    return m
+CLOTH=lambda c:(lerp((.36,.37,.30),(.50,.50,.42),noise(c['P'],1.3,4))*(.86+.14*np.sign(np.sin(c['P'][:,0]*26)*np.sin(c['P'][:,2]*26)))[:,None],.08,.05)
+
+_ico=trimesh.creation.icosphere(4,1.);_iv=np.array(_ico.vertices)
+def blob(m,fn,mat,M=None,t=(0,0,0),imp=1.,lvl=None):            # displaced sphere, unwrapped in six charts
+    M=np.eye(3) if M is None else M;I0=_ico if lvl is None else trimesh.creation.icosphere(lvl,1.);v=np.array(I0.vertices);P=fn(v);f=I0.faces;nr=trimesh.Trimesh(P,f,process=False).vertex_normals;fn_=trimesh.Trimesh(P,f,process=False).face_normals;ax=np.abs(fn_).argmax(1);k=ax*2+(fn_[np.arange(len(f)),ax]>0)
+    for c in range(6):
+        F=f[k==c]
+        if len(F)==0:continue
+        u=np.unique(F);r=np.full(len(v),-1);r[u]=np.arange(len(u));o=[i for i in range(3) if i!=c//2];q=P[u][:,o];lo,hi=q.min(0),q.max(0);m.add(P[u],nr[u],(q-lo)/(hi-lo),r[F],mat,*(hi-lo),M=M,t=t,imp=imp)
+BLK=metal((.055,.06,.07),.9,.8,.85,.7,.02);CHR=metal((.80,.82,.85),.92,.5,.95,1.,.02);BLUE=flat((.06,.30,.62),.75,.55)
+def along(a,b):                                                 # rotation taking local +y to the direction a->b
+    Y=norm(np.asarray(b,float)-np.asarray(a,float));X=norm(np.cross(Y,[.13,.21,1.]));return np.stack([X,Y,np.cross(X,Y)],1)
+def base(m,r,h=.9,top=BLK,rim=GOLD): m.lathe([[(0,0),(r-.1,0)],[(r-.1,0),(r,.12),(r,h*.45)]],BLK,48);m.lathe([[(r,h*.45),(r,h*.62)]],rim,48);m.lathe([[(r,h*.62),(r*.94,h)],[(r*.94,h),(0,h)]],top,48)
+
+@item('golden_capsule','Golden Capsule','Capsule',"A solid gold capsule filled with a compound worth more than the gold. The dosage is one, for life.",340000,1,1,.3,-20,26)
+def _(m):
+    M=rot(ay=24)@rot(az=-64);o=np.array([-2.5,1.55,0]);r=1.5;t=np.linspace(0,np.pi/2,12);R=flat((.80,.05,.07),.95,.85);g=np.random.default_rng(4)
+    m.lathe([np.stack([r*np.sin(t),-r*np.cos(t)],1)+[0,0],[(r,0),(r,2.3)],[(r,2.3),(r*.86,2.3)]],GOLD,40,M=M,t=o,imp=1.4)
+    for i in range(46):
+        a=g.uniform(0,6.28);q=r*.80*np.sqrt(g.random());m.sphere(.26,(GOLD,glow(CYA),PLW)[i%3],10,M=M,t=M@np.array([q*np.cos(a),g.uniform(2.1,3.5)-.25*q,q*np.sin(a)])+o,imp=.8)
+    d=3.75;m.lathe([[(r*.9,d),(r*1.04,d)],[(r*1.04,d),(r*1.04,d+1.7)],np.stack([r*1.04*np.cos(t),d+1.7+r*1.04*np.sin(t)],1)],R,40,M=M,t=o,imp=1.4);m.torus(r*1.05,.07,GOLD,40,8,M=M,t=M@np.array([0,d+.35,0])+o)
+    for i,(x,z) in enumerate(((.2,-2.3),(.95,-2.0),(-.6,-2.6),(1.7,-2.5),(.55,-3.0))):m.sphere(.28,(glow(CYA),GOLD,PLW)[i%3],12,t=(x,.28,z))
+    clean(m)
+
+@item('crystal_syringe','Crystal Syringe','Syringe',"A cut-glass syringe with gold fittings, filled and never used. Whoever it was meant for had an appointment they did not keep.",370000,1,2,.2,-16,44)
+def _(m):
+    M=rot(ay=18)@rot(az=-38);o=np.array([0,1.3,0]);K=dict(M=M,t=o)
+    def tk(im,d,F):
+        for i in range(21):y=20+i*23;d.rectangle([40,y,(150 if i%5==0 else 100),y+6],fill=(24,40,60));(i%5==0) and d.text((172,y+3),str(10-i//2),font=F(34),fill=(24,40,60),anchor='lm')
+    gl=glassy((.70,.86,.92),0,(.10,.78,.88),4.3);m.lathe([[(.95,0),(.95,6.4)]],wrap(gl,art(260,500,tk),.4,6.0,1.7),36,imp=2,**K);m.lathe([[(.32,-.55),(.95,0)]],GOLD,36,**K)
+    m.lathe([[(.32,-1.3),(.32,-.55)]],GOLD,20,**K);m.lathe([[(.0,-1.55),(.18,-1.5),(.32,-1.3)]],GOLD,20,**K);m.lathe([[(.01,-4.6),(.055,-4.2),(.055,-1.45)]],CHR,10,imp=1.5,**K)
+    m.lathe([[(.95,6.4),(1.15,6.4)],[(1.15,6.4),(1.15,6.65)],[(1.15,6.65),(.3,6.65)]],GOLD,36,**K);m.box(3.9,.24,1.0,GOLD,.1,M=M,t=M@np.array([0,6.5,0])+o)
+    m.lathe([[(.22,6.6),(.22,9.4)]],CHR,16,**K);m.lathe([[(.0,9.35),(.5,9.4)],[(.5,9.4),(.5,9.65)],[(.5,9.65),(0,9.65)]],GOLD,24,**K);m.torus(.72,.17,GOLD,32,10,M=M@rot(ax=90),t=M@np.array([0,10.45,0])+o)
+    m.cut(.34,.34,RED,M=M@rot(ax=-90),t=M@np.array([0,6.55,-.5])+o,imp=2);clean(m)
+
+@item('silver_otoscope','Platinum Otoscope','Otoscope',"A platinum otoscope from a royal physician's bag. He heard everything, which is why he retired so far away.",390000,1,1,.3,-64,16)
+def _(m):
+    def grip(c):col,g,s=BLK(c);q=c['Q'];a=np.arctan2(q[:,2],q[:,0]);k=np.abs(np.sin(a*9+q[:,1]*3))*np.abs(np.sin(a*9-q[:,1]*3));return col*(.7+1.6*k)[:,None],g,s
+    m.lathe([[(0,0),(.85,0)],[(.85,0),(1.0,.15),(1.0,.8)]],PLAT,36);m.lathe([[(1.0,.8),(1.0,5.4)]],grip,36,imp=1.5);m.lathe([[(1.0,5.4),(1.08,5.5),(1.08,6.0)],[(1.08,6.0),(.6,6.5)],[(.6,6.5),(.52,7.4)]],GOLD,36)
+    c0=np.array([0,8.3,0]);M=rot(ax=-90-8);m.lathe([[(0,-1.1),(1.25,-1.1)],[(1.25,-1.1),(1.3,-.9),(1.3,.5)],[(1.3,.5),(.95,1.0)]],PLAT,40,M=M,t=c0,imp=1.3);m.lathe([[(.95,1.0),(.34,3.1)],[(.34,3.1),(.22,3.15)]],BLK,32,M=M,t=c0);m.lathe([[(.24,3.1),(0,3.1)]],glow((.95,.95,.75)),20,M=M,t=c0);m.torus(.98,.09,glow(CYA),32,8,M=M,t=M@np.array([0,1.0,0])+c0);m.torus(1.3,.12,GOLD,36,8,M=M,t=M@np.array([0,-.95,0])+c0)
+    m.cyl(.4,0,.35,GOLD,20,M=rot(az=-90),t=(.95,4.6,0));m.cyl(.35,0,.25,GOLD,20,M=rot(az=90),t=(-.98,4.9,0));m.cyl(.22,.2,.3,glow(LIM),14,M=rot(az=90),t=(-.98,4.9,0));clean(m)
+
+@item('bionic_eye','Bionic Eye','Bionic Eye',"A working artificial eye with forty times zoom. It still tracks movement, so most people keep it facing the wall.",680000,1,1,.2,-30,12)
+def _(m):
+    c0=np.array([0,3.5,0]);r=2.5
+    def eye(c):
+        q=c['Q']/r;th=np.arccos(np.clip(-q[:,2],-1,1));a=np.arctan2(q[:,1],q[:,0]);n=noise(np.stack([a*5,th*3,0*a],1),1.5,3);w=lerp((.84,.85,.87),(.95,.95,.95),noise(q*3,1.));ve=(np.abs(noise(q*2+5,1.,3)-.5)<.012)&(th>.75);w=np.where(ve[:,None],np.array((.10,.62,.80)),w)
+        ir=lerp((.02,.25,.45),(.15,.95,1.),np.clip(n*1.3-.1+.25*np.sin(a*24),0,1));col=np.where((th<.56)[:,None],ir,w);col=np.where((np.abs(th-.56)<.035)[:,None],(.03,.035,.045),col);col=np.where(((np.abs(th-.38)<.018)&(np.abs((a*6/np.pi)%1-.5)<.38))[:,None],(.95,.75,.25),col);col=np.where((th<.20)[:,None],(.01,.012,.02),col);col=np.where((th<.07)[:,None],(.95,.15,.10),col);return col,.95,.95
+    t=np.linspace(-np.pi/2,np.pi/2,33);M=rot(ax=-90);m.lathe([np.stack([np.maximum(r*np.cos(t),0),r*np.sin(t)],1)],lambda c:eye(dict(c,Q=c['Q']@M.T)),56,M=M,t=c0,imp=2)
+    Mb=rot(ax=90);z=lambda y:c0+np.array([0,0,y]);m.torus(2.42,.2,CHR,56,10,M=Mb,t=z(.75));m.torus(2.05,.16,GOLD,52,10,M=Mb,t=z(1.5))
+    m.cyl(1.5,1.9,3.0,BLK,36,M=Mb,t=c0);m.cyl(1.0,2.9,3.7,CHR,32,M=Mb,t=c0);m.torus(1.52,.1,glow(CYA),40,8,M=Mb,t=z(2.5))
+    for i,(p,a) in enumerate(ring(7,.62)):q=Mb@np.array(p)+z(3.6);m.tube(spline([q,q+[.1*np.cos(a),-.1,1.0],q+[.5*np.cos(a*2),-.9,2.0],q+[.9*np.cos(a),-2.2-.3*np.sin(a),2.6]],6),.13,(GOLD,BLUE,flat((.8,.08,.08),.7,.5))[i%3],8)
+    for p,a in ring(8,2.45,0):m.cyl(.13,-.1,.14,GOLD,10,M=Mb@outward(a),t=Mb@np.array(p)+z(.75))
+    base(m,2.1,.7);m.tube(np.array([[0,.6,.6],[0,1.3,.75]]),.4,CHR,16);a=np.linspace(-2.3,-.84,26);m.tube(np.stack([2.72*np.cos(a),3.5+2.72*np.sin(a),0*a+.75],1),.2,CHR,10);clean(m)
+
+@item('pacemaker','Titanium Pacemaker','Pacemaker',"A prototype pacemaker with a battery that outlives its owner. This one has already outlived two.",740000,1,1,.1,-16,48)
+def _(m):
+    def sq(p):return p
+    K=rot()@np.diag([1.18,1.,1.]);TX=art(700,500,lambda im,d,F:(d.text((350,120),'CARDIA',font=F(104),fill=(30,48,70),anchor='mm'),d.text((350,215),'DUAL LEAD  /  40 YR',font=F(44),fill=(30,48,70),anchor='mm'),d.line([(60,350),(230,350),(265,300),(305,420),(345,270),(385,370),(420,350),(640,350)],fill=(220,30,40),width=14)))
+    def face(c):col,g,s=TI(c);q=c['Q'];return put(col*1.15,TX,.5+q[:,0]/3.9,.5-(q[:,2]+.45)/3.1),g,s
+    m.lathe([[(0,0),(2.3,0)],spline([(2.3,0),(2.75,.25),(2.85,.65),(2.75,1.05),(2.3,1.3)],6)],TI,56,M=K);m.lathe([[(2.3,1.3),(0,1.3)]],face,56,M=K,imp=2);m.torus(2.86,.07,GOLD,56,8,M=K,t=(0,.65,0))
+    m.box(4.1,1.05,1.5,flat((.45,.72,.84),.95,.85),.28,t=(0,.66,3.0));
+    for x in(-1,1):m.cyl(.36,-.2,.75,GOLD,20,M=rot(ax=90),t=(x*1.1,.66,3.6))
+    W=flat((.86,.88,.90),.7,.5);P=([(-1.1,.66,4.3),(-1.3,.6,5.4),(-3.2,.3,5.8),(-4.6,.25,3.8),(-4.5,.25,.5),(-4.0,.25,-2.2),(-2.2,.25,-3.9),(-.3,.25,-3.7)],[(1.1,.66,4.3),(1.2,.6,5.0),(3.0,.3,5.4),(4.5,.25,3.6),(4.6,.25,.6),(4.1,.25,-2.4),(3.0,.25,-4.2),(1.6,.25,-4.7)])
+    for p,g_ in zip(P,((.85,.07,.08),(.08,.35,.80))):
+        q=spline(p,10);m.tube(q,.19,W,10);m.tube(q[-9:-4],.235,GOLD,12);m.tube(q[-3:],.25,flat(g_,.8,.6),12);d=norm(q[-1]-q[-2]);k=np.linspace(0,1,40);X=norm(np.cross(d,[0,1,0]));m.tube(q[-1]+np.outer(k*1.1,d)+.16*(np.outer(np.cos(k*22),X)+np.outer(np.sin(k*22),[0,1,0])),.05,GOLD,6,imp=1.5)
+    clean(m)
+
+@item('spine_implant','Titanium Spine Implant','Spine',"Five printed vertebrae on a titanium frame, made to measure. The patient was two metres tall, and is now rather shorter.",860000,1,2,1.4,-32,12)
+def _(m):
+    BO=lambda c:(lerp((.82,.80,.74),(.95,.94,.90),noise(c['P'],1.,3)),.6,.45);off=lambda y:np.array([0,y,.5*np.sin(y*.32)]);y=.3
+    for i in range(5):
+        k=1.12-.07*i;o=off(y)+[0,0,.9];M=np.diag([1.22,1.,1.])*k;m.lathe([[(0,0),(1.65,0)],spline([(1.65,0),(1.78,.2),(1.45,.85),(1.45,1.1),(1.78,1.75),(1.65,1.95)],5),[(1.65,1.95),(0,1.95)]],BO,40,M=np.diag([1.22*k,1.,k]),t=o)
+        for s in(-1,1):m.tube(spline([o+[s*1.0*k,1.1,-1.2*k],o+[s*1.5*k,1.15,-1.9*k],o+[s*2.9*k,1.45,-2.1*k]],7),np.linspace(.52,.3,15)*k,BO,12);m.sphere(.34*k,BO,12,t=o+[s*2.9*k,1.45,-2.1*k])
+        m.hull([o+np.array(p)*[k,1,k] for p in((-.55,1.4,-1.5),(.55,1.4,-1.5),(-.5,.5,-1.6),(.5,.5,-1.6),(-.17,.8,-3.9),(.17,.8,-3.9),(-.17,-.1,-3.9),(.17,-.1,-3.9))],BO)
+        for s in(-1,1):b=o+[s*1.15*k,1.0,-2.0*k];m.cyl(.42,0,.9,(GOLD,BLUE)[i%2],18,M=rot(ax=-90),t=b);m.cyl(.2,.85,.98,BLK,6,M=rot(ax=-90),t=b)
+        if i<4:m.lathe([[(1.55,1.95),(1.72,2.15),(1.55,2.36)]],glow(CYA),40,M=np.diag([1.2*k,1.,k]),t=o)
+        y+=2.36
+    for s in(-1,1):m.tube(np.array([off(.3+2.36*i+1.0)+[s*1.15*(1.12-.07*i),0,.9-2.0*(1.12-.07*i)-.55] for i in np.linspace(-.25,4.25,24)]),.2,CHR,14)
+    clean(m)
+
+@item('diamond_molar','Diamond Molar','Molar',"An oversized molar with a gold crown and a flawless diamond filling. It was the prize at a dentists' convention that ended in gunfire.",920000,1,1,.9,-22,18)
+def _(m):
+    EN=lambda c:(lerp((.86,.86,.84),(.97,.97,.96),noise(c['P'],.9,3)),.92,.85)
+    def cr(v):
+        a=np.abs(v)**2.6;q=v/(a.sum(1)**(1/2.6))[:,None];P=q*[2.3,1.75,2.0];P[:,0]*=1+.06*q[:,1];P[:,2]*=1+.06*q[:,1];top=step(q[:,1],.55,.95);P[:,1]+=top*(.42*np.cos(q[:,0]*np.pi*1.05+np.pi)*1.+.34*np.cos(q[:,2]*np.pi*1.05+np.pi));return P
+    c0=np.array([0,5.0,0]);blob(m,cr,lambda c:(np.where((c['Q'][:,1]>.15+.16*np.sin(np.arctan2(c['Q'][:,2],c['Q'][:,0])*4))[:,None],GOLD(c)[0]*1.05,EN(c)[0]),.9,.9),t=c0,imp=1.6)
+    for x in(-1,1):
+        for z in(-1,1):m.tube(spline([(x*.95,4.3,z*.8),(x*1.15,3.1,z*.95),(x*1.05,1.9,z*.85),(x*.75,1.0,z*.6)],7),np.linspace(.98,.28,22),EN,18)
+    m.cut(1.05,.95,WHT,M=rot(ax=-90),t=(0,4.75,-2.0),imp=2.4);m.torus(1.08,.14,GOLD,36,10,M=rot(ax=90),t=(0,4.75,-2.02))
+    for p,a in ring(8,1.08):m.sphere(.13,GOLD,8,t=rot(ax=90)@np.array(p)+[0,4.75,-2.14])
+    base(m,2.6,1.1);clean(m)
+
+@item('asclepius_rod','Golden Rod of Asclepius','Asclepius',"The healer's staff in solid gold, with an emerald-scaled snake. It hung over the door of a hospital that turned people away.",1250000,1,2,1.8,-18,10)
+def _(m):
+    m.lathe([[(0,0),(2.5,0)],[(2.5,0),(2.6,.15),(2.6,.55)]],BLK,48);m.lathe([[(2.6,.55),(2.5,.72)],[(2.5,.72),(2.0,.72)]],GOLD,48);m.lathe([[(2.0,.72),(1.9,1.2)],[(1.9,1.2),(0,1.2)]],BLK,48)
+    y=np.linspace(1.1,14,60);m.tube(np.stack([.05*np.sin(y*2),y,.05*np.cos(y*1.7)],1),.42+.04*np.sin(y*3.1),GOLD,18,imp=1.3);m.lathe([spline([(.45,13.8),(.8,14.1),(.55,14.5)],6)],GOLD,28);m.cut(.95,1.3,(2.6,1.0,.10),M=rot(ax=180),t=(0,15.2,0),imp=2);[m.tube(spline([(.5*np.cos(a),14.3,.5*np.sin(a)),(.95*np.cos(a),14.8,.95*np.sin(a)),(.85*np.cos(a),15.5,.85*np.sin(a))],5),.1,GOLD,8) for _,a in ring(4,1,0,.5)]
+    n=260;u=np.linspace(0,1,n);a=-.5*np.pi+u*2*np.pi*3.6;R=np.interp(u,[0,.1,.85,1],[1.5,1.25,.98,1.35]);yy=1.45+u*10.6;p=np.stack([R*np.cos(a),yy,R*np.sin(a)],1);rr=np.interp(u,[0,.12,.5,.9,1],[.05,.28,.47,.40,.34])
+    def sc(c):
+        q=c['Q'];k=c['v']*150;h=c['u']*14;f=np.abs(((k+h)%1)-.5)+np.abs(((k-h)%1)-.5);col=lerp((.01,.20,.09),(.06,.68,.30),np.clip(1.15-f*1.1,0,1));return np.where((f>.86)[:,None],np.array((.75,.56,.16)),col),.9,.85
+    m.tube(p,rr,sc,16,imp=2);e=p[-1];d=np.array([-.25,.25,-1.]);d=norm(d);M=along((0,0,0),d)
+    m.tube(np.array([p[-1],e+d*.5+[0,.15,0]]),.35,sc,14);hc=e+d*.95+[0,.22,0]
+    blob(m,lambda v:v*np.array([.62,.95,.42])*np.stack([1-.35*np.clip(v[:,1],0,1),1+0*v[:,0],1-.3*np.clip(v[:,1],0,1)],1),lambda c:(lerp((.03,.42,.18),(.08,.72,.34),noise(c['Q'],3.)),.9,.85),M=M,t=hc,lvl=3)
+    for s in(-1,1):m.sphere(.13,flat((.95,.08,.06),.95,.9),10,t=hc+M@np.array([s*.42,.30,0])+[0,.17,0])
+    f=hc+d*.9;[m.tube(spline([f-d*.1,f+d*.5,f+d*.9+[s*.22,.08,0]],5),.05,flat((.85,.08,.1),.7,.5),6) for s in(-1,1)];clean(m)
+
+@item('nano_surgeon','Micro-Surgery Robot','Surgeon Bot',"A six-legged robot that operates from the inside. Nobody has found the remote, and it sometimes changes position overnight.",1500000,1,1,.6,-28,26)
+def _(m):
+    c0=np.array([0,3.3,0]);blob(m,lambda v:v*np.array([2.2,1.35,2.5]),PLW,t=c0,imp=1.4);M=np.diag([1.,1.,1.136]);m.torus(2.2,.17,BLK,56,10,M=M,t=c0);m.torus(2.28,.07,glow(CYA),56,8,M=M,t=c0)
+    F=rot(ax=-90);f=c0+[0,.12,-2.1];m.cyl(.95,0,.55,BLK,32,M=F,t=f);m.lathe([[(.78,.55),(.5,.75),(0,.82)]],lambda c:(lerp((.95,.05,.05),(.20,.01,.02),np.clip(np.hypot(c['Q'][:,0],c['Q'][:,2])/.75,0,1)),.95,.95),30,M=F,t=f,imp=2);m.torus(.95,.1,GOLD,32,8,M=F,t=f+[0,0,-.5])
+    m.cyl(.9,1.1,1.5,GOLD,32,t=c0);m.cyl(.5,1.45,1.62,glow(CYA),24,t=c0);m.tube(spline([c0+[.9,1.0,.9],c0+[1.1,2.0,1.2],c0+[1.0,2.9,1.8]],6),np.linspace(.1,.04,13),CHR,8);m.sphere(.16,flat((.9,.1,.1),.8,.7),12,t=c0+[1.0,2.95,1.85])
+    for s in(-1,1):
+        for i,z in enumerate((-1.45,0,1.45)):
+            a=c0+[s*1.9*(1 if i==1 else .8),-.1,z];k=np.array([s*(4.1 if i==1 else 3.7),4.6,z*2.0]);t=np.array([s*(5.6 if i==1 else 5.0),0,z*2.9]);m.sphere(.45,BLK,16,t=a);m.tube(np.array([a,k]),np.array([[.3,.3],[.22,.22]]),PLW,12);m.sphere(.42,GOLD,16,t=k);w=k*.35+t*.65;m.tube(np.array([k,w]),np.array([[.24,.24],[.17,.17]]),CHR,12);m.sphere(.22,glow(CYA),12,t=w);m.tube(np.array([w,t]),np.array([[.17,.17],[.02,.02]]),CHR,10)
+    clean(m)
+
+@item('bioprinted_kidney','Bio-Printed Kidney','Kidney',"A living kidney grown on a gold lattice. It fits everyone, which has made it very popular and very hard to keep.",1750000,1,1,.8,-16,12)
+def _(m):
+    c0=np.array([0,5.0,0])
+    def kd(v):P=v*np.array([1.75,2.75,1.35]);P[:,0]+=.34*v[:,1]**2*1.9-.5;d=np.exp(-((v-np.array([1,0,0]))**2).sum(1)/.28);P[:,0]-=1.0*d;return P
+    def mt(c):
+        q=c['Q'];n=noise(q,1.1,4);col=lerp((.45,.03,.05),(.82,.11,.12),n);h=np.abs(((q@np.array([.8,.9,.1])*1.15)%1)-.5);g=np.abs(((q@np.array([-.8,.9,-.1])*1.15)%1)-.5);k=np.maximum(step(h,.44,.48),step(g,.44,.48));return lerp(col,np.tile((.98,.74,.26),(len(q),1)),k),.92,.9
+    M=rot(az=-10);blob(m,kd,mt,M=M,t=c0,imp=2)
+    for z,y,co,e in((-.45,.45,(.85,.05,.07),(3.7,6.3)),(.1,-.05,(.08,.28,.82),(4.1,4.9)),(.3,-.55,(.92,.72,.25),(3.0,1.2))):m.tube(spline([c0+[.1,y,z],c0+[1.3,y,z],(e[0]*.72,(c0[1]+y+e[1])/2,z),(e[0],e[1],z)],8),np.linspace(.42,.34,25),flat(co,.85,.7),14);d=norm(np.array([e[0]*.28,e[1]-(c0[1]+y+e[1])/2,0]));m.cyl(.48,-.2,.25,CHR,20,M=along((0,0,0),d),t=(e[0],e[1],z))
+    R=3.9;a=np.linspace(-.28*np.pi,1.28*np.pi,70);m.tube(np.stack([R*np.cos(a)-.1,5.0+R*np.sin(a),0*a+.1],1),np.tile([.22,.34],(70,1)),CHR,10)
+    for an in(.5*np.pi,.80*np.pi,1.14*np.pi):o=np.array([np.cos(an),np.sin(an),0]);p0=np.array([-.1,5,.1])+o*3.75;l=(1.1,1.35,1.3)[int(an*2.2)%3];m.tube(np.array([p0,p0-o*l]),np.array([[.2,.2],[.07,.07]]),GOLD,12);m.sphere(.3,glow(CYA),14,t=p0+o*.3)
+    base(m,2.9,1.1);m.box(1.2,1.6,.8,CHR,.15,t=(-1.9,1.6,.1));m.box(1.2,1.6,.8,CHR,.15,t=(1.9,1.6,.1));clean(m)
+
+@item('cryo_cell_tank','Cryogenic Stem Cell Tank','Stem Cells',"A tank of stem cells held at minus 196 degrees. The keypad code is the birthday of someone who is still inside.",2000000,2,2,8.5,-24,16)
+def _(m):
+    W=PLW;m.lathe([[(0,.5),(3.2,.5)],spline([(3.2,.5),(3.75,.8),(3.9,1.5)],6)],BLK,64);m.lathe([[(3.9,1.5),(3.9,2.0)]],glow(CYA),64);m.lathe([[(3.9,2.0),(3.9,7.2)]],W,64,imp=1.3);m.lathe([[(3.9,7.2),(4.02,7.25),(4.02,7.6),(3.9,7.65)]],GOLD,64);m.lathe([spline([(3.9,7.65),(3.7,8.7),(2.7,9.6),(1.7,9.9)],8)],CHR,64);m.lathe([[(1.7,9.9),(1.7,10.7)]],BLK,40);m.lathe([[(1.7,10.7),(2.1,10.75),(2.1,11.4)],[(2.1,11.4),(1.85,11.65)],[(1.85,11.65),(0,11.65)]],W,40)
+    m.torus(1.0,.2,GOLD,32,10,t=(0,12.3,0));m.cyl(.25,11.6,12.3,CHR,14);[m.tube(np.array([[0,12.3,0],[np.cos(a),12.3,np.sin(a)]]),.12,GOLD,8) for a in(0,2.09,4.19)]
+    F=rot(ax=-90);o=np.array([-.5,4.9,-3.3]);m.lathe([[(0,0),(2.05,0)],[(2.05,0),(2.05,.95),(1.9,1.1)],[(1.9,1.1),(1.55,1.1)],[(1.55,1.1),(1.5,.95)]],CHR,48,M=F,t=o)
+    def cells(c):
+        q=c['Q'];x=q[:,[0,2]]*1.9;ce=np.floor(x);b=np.full(len(q),9.);e=np.zeros(len(q))
+        for dx in(-1,0,1):
+            for dy in(-1,0,1):k=ce+[dx,dy];h=np.modf(np.abs(np.sin(k@np.array([[127.1,269.5],[311.7,183.3]]))*43758.5))[0];r=np.linalg.norm(x-k-.15-h*.7,axis=1);e=np.where(r<b,h[:,0],e);b=np.minimum(b,r)
+        col=lerp((.02,.16,.34),(.10,.66,.86),np.clip(1-b*1.3,0,1));col=np.where((np.abs(b-.42)<.06)[:,None],(.65,1.,1.),col);return np.where((b<.15)[:,None],np.where((e>.5)[:,None],(.95,.45,.85),(1.,.85,.4)),col),.95,.95
+    m.lathe([[(1.5,.95),(0,.95)]],cells,48,M=F,t=o,imp=2.4)
+    for p,a in ring(10,1.8):m.cyl(.11,0,.13,GOLD,8,M=F,t=F@(np.array(p)+[0,1.08,0])+o)
+    M=rot(ay=-38);k=M@np.array([0,0,-3.95]);DS=art(300,420,lambda im,d,F_:(d.rectangle([20,20,280,140],fill=(8,16,22)),d.text((150,80),'-196°C',font=F_(58,True),fill=(90,235,255),anchor='mm'),[d.rounded_rectangle([40+j*80,170+i*78,100+j*80,230+i*78],10,fill=(226,230,234)) for i in range(3) for j in range(3)]))
+    m.box(1.7,2.6,.3,dec(BLK,DS,2,-.15,1.6,2.45,1),.06,M=M,t=k+[0,5.0,0],imp=2)
+    for an in(80,-100):Q=rot(ay=an);m.tube(spline([Q@np.array(p) for p in((-1.4,6.6,-3.8),(-1.4,6.7,-4.9),(0,6.7,-5.1),(1.4,6.7,-4.9),(1.4,6.6,-3.8))],6),.25,BLK,10)
+    for p,a in ring(4,2.9,0,.5):m.cyl(.55,0,.6,BLK,16,t=p)
+    clean(m)
+
+@item('pulse_defibrillator','Pulse-X Defibrillator','Pulse-X',"A carbon and gold defibrillator built for a private jet. It has restarted four hearts and two engines.",2350000,2,2,4.2,-26,24)
+def _(m):
+    Y=flat((.93,.66,.05),.75,.55);C=BLK
+    m.box(11.5,6.6,5.0,C,.8,t=(0,3.5,0));m.box(11.8,1.0,5.3,Y,.4,t=(0,1.3,0));m.box(11.8,1.0,5.3,Y,.4,t=(0,5.9,0))
+    def S(im,d,F):
+        d.rectangle([0,0,640,400],fill=(6,12,18))
+        for i in range(0,640,40):d.line([i,0,i,400],fill=(14,34,44),width=1)
+        for i in range(0,400,40):d.line([0,i,640,i],fill=(14,34,44),width=1)
+        p=[];[p.extend([(x,230),(x+40,230),(x+54,200),(x+68,230),(x+80,250),(x+96,70),(x+112,320),(x+126,230),(x+150,190),(x+175,230)]) for x in(0,190,380)];d.line(p,fill=(70,255,140),width=8);d.text((626,50),'72',font=F(84),fill=(70,255,140),anchor='rm');d.text((20,365),'360 J   READY',font=F(38,True),fill=(255,200,60),anchor='lm')
+    m.box(6.6,4.0,.25,dec(C,art(640,400,S),2,-.125,6.3,3.7,1),.05,t=(-1.8,3.55,-2.6),imp=2);F=rot(ax=-90);m.cyl(1.1,0,.55,flat((.88,.07,.07),.8,.65),36,M=F,t=(3.7,4.2,-2.45));m.torus(1.15,.13,GOLD,40,8,M=F,t=(3.7,4.2,-2.6));m.hull([(3.7+x,4.2+y,z) for z in(-2.99,-3.06) for x,y in((.15,.75),(-.42,-.05),(0,-.05))],PLW,imp=2);m.hull([(3.7+x,4.2+y,z) for z in(-2.99,-3.06) for x,y in((-.15,-.75),(.42,.08),(0,.08))],PLW,imp=2)
+    for i in range(3):m.cyl(.3,0,.3,(glow(LIM),glow(AMB),PLW)[i],18,M=F,t=(2.7+i*1.0,2.35,-2.45))
+    for s in(-1,1):
+        o=np.array([s*2.9,6.75,.1]);M=rot(ay=s*6);m.box(3.3,.35,3.7,CHR,.14,M=M,t=o+[0,.1,0]);m.box(3.0,.7,3.4,(flat((.85,.08,.08),.75,.6),BLUE)[s>0],.3,M=M,t=o+[0,.6,0]);[m.tube(np.array([[0,.8,z],[0,1.75,z*.92]])@M.T+o,.34,C,14) for z in(-1.1,1.1)];m.tube(np.array([[0,1.75,-1.45],[0,1.75,1.45]])@M.T+o,.42,C,16);m.cyl(.24,0,.14,glow(CYA),14,t=o+M@np.array([0,2.1,-.7]))
+        k=np.linspace(0,1,150);q=spline([o+[0,1.75,1.3],o+[s*.6,1.6,2.9],[s*6.3,5.2,3.0],[s*6.7,2.6,1.4],[s*5.6,1.9,.6]],38);q=q[np.linspace(0,len(q)-1,150).astype(int)];m.tube(q+np.stack([0*k,.2*np.sin(k*130),.2*np.cos(k*130)],1)*np.minimum(1,8*k*(1-k))[:,None],.14,C,6)
+    clean(m)
+
+@item('neural_brain','Synthetic Brain','Synth Brain',"An artificial brain wired with gold. It was switched on once for nine seconds, and the team spent the rest of the night unplugging things.",3600000,2,2,2.9,-34,18)
+def _(m):
+    c0=np.array([0,7.1,0])
+    def rid(q):return 1-np.abs(np.sin((noise(q,.62,3)*9+noise(q+30,1.3,2)*2.2)*np.pi))
+    def br(s):
+        def f(v):P=v*np.array([2.1,2.35,3.5]);P[:,1]-=.5*np.clip(-v[:,1],0,1)**2*-1.2*0;P[:,1]=np.where(P[:,1]<-1.1,-1.1+(P[:,1]+1.1)*.45,P[:,1]);x=P[:,0]*s;P[:,0]=s*np.where(x<-.9,-.9+(x+.9)*.25,x);return P*(1-.085*step(rid(P+s*7),.45,1.))[:,None]
+        return f
+    def mt(s):
+        def g(c):q=c['Q'];r=step(rid(q+s*7),.42,.98);n=noise(q,2.,3);col=lerp(lerp((.86,.42,.50),(.98,.62,.66),n),np.tile((.40,.07,.17),(len(q),1)),r);return lerp(col,np.tile((.15,.95,1.),(len(q),1)),step(r,.93,1.)*(noise(q,.5,2)>.52)),.85,.75
+        return g
+    for s in(-1,1):blob(m,br(s),mt(s),t=c0+[s*1.02,0,0],imp=2,lvl=4)
+    def ce(c):q=c['Q'];k=np.abs(np.sin(q[:,1]*9));return lerp((.50,.14,.22),(.92,.52,.56),k),.8,.6
+    blob(m,lambda v:v*np.array([1.7,.95,1.2]),ce,t=c0+[0,-1.7,1.9],lvl=3);m.tube(spline([c0+[0,-1.3,.8],c0+[0,-2.6,1.0],c0+[0,-4.3,.6],[0,1.6,.3]],8),np.linspace(.62,.4,25),flat((.95,.72,.70),.7,.5),16)
+    for i in range(7):m.torus(.6-.022*i,.1,GOLD,24,8,t=c0+[0,-2.35-i*.42,.95-.06*i])
+    a=np.arange(64)/64*2*np.pi;m.tube(np.stack([3.55*np.cos(a),0*a+6.5,4.05*np.sin(a)],1),np.tile([.2,.34],(64,1)),GOLD,10,True)
+    for i in range(10):
+        an=(i+.5)*2*np.pi/10;p=np.array([3.55*np.cos(an),6.6,4.05*np.sin(an)]);q=np.array([2.72*np.cos(an),7.9+.35*(i%2),3.0*np.sin(an)]);m.tube(spline([p,p*[1.03,1,1.03]+[0,1.0,0],q*[1.12,1,1.12]+[0,.5,0],q],6),.1,CHR,8);m.sphere(.27,glow(CYA),14,t=q*[1.03,1,1.03]);m.cyl(.2,-.15,.3,BLK,12,t=p)
+    base(m,3.3,1.4);m.torus(2.4,.12,glow(CYA),44,8,t=(0,1.45,0));[m.tube(spline([(2.3*np.cos(an),1.3,2.3*np.sin(an)),(3.2*np.cos(an),3.4,3.5*np.sin(an)),(3.55*np.cos(an),6.4,4.05*np.sin(an))],7),.2,CHR,10) for an in(.9,2.24,4.04,5.38)];clean(m)
+
+@item('surgical_arm','Autonomous Surgical Arm','Surgical Arm',"A robotic arm that can operate without a surgeon. The last log entry says the procedure was a success and that nobody had asked for it.",4200000,2,2,7.2,-24,14)
+def _(m):
+    W=PLW;m.cyl(3.0,0,.9,BLK,56);m.lathe([[(3.0,.9),(3.0,1.1)]],glow(CYA),56);m.cyl(2.7,1.0,2.2,W,56,bev=.3);m.cyl(1.7,2.1,3.2,BLK,40);X=rot(az=90)
+    def joint(p,r,w):m.cyl(r,-w,w,W,40,M=X,t=p,bev=.2);m.torus(r*.72,.09,glow(CYA),36,8,M=X,t=np.array(p)+[w+.02,0,0]);m.torus(r*.72,.09,glow(CYA),36,8,M=X,t=np.array(p)-[w+.02,0,0]);[m.cyl(r*.5,-w-.12,w+.12,GOLD,28,M=X,t=p)]
+    A=np.array([0,4.5,.6]);Bp=np.array([0,10.6,3.3]);Cp=np.array([0,12.0,-3.2]);D_=np.array([0,8.9,-5.0])
+    m.hull([(x,y,z) for x in(-1.1,1.1) for y,z in((2.8,-.7),(2.8,1.9),(4.6,-.5),(4.6,1.7))],W);joint(A,1.55,1.35)
+    def limb(a,b,r0,r1,mt=W):M=along(a,b);L=np.linalg.norm(b-a);m.lathe([spline([(r0*.8,.6),(r0,1.4),((r0+r1)/2,L*.5),(r1,L-1.2),(r1*.8,L-.5)],6)],mt,36,M=M,t=a,imp=1.2);m.lathe([[(r0*1.03,1.5),(r0*1.03,1.75)]],GOLD,36,M=M,t=a);m.lathe([[((r0+r1)/2*1.02,L*.5),((r0+r1)/2*1.02,L*.5+.9)]],BLUE,36,M=M,t=a)
+    limb(A,Bp,1.15,.95);joint(Bp,1.3,1.15);limb(Bp,Cp,.98,.75);joint(Cp,1.0,.9);limb(Cp,D_,.68,.55,CHR)
+    m.tube(spline([A+[1.5,.3,.9],A+[2.1,2.6,2.4],Bp+[1.9,-1.0,1.2],Bp+[1.5,.9,.3],(Bp+Cp)/2+[1.3,1.0,0],Cp+[1.0,.7,.4]],12),.17,BLK,8);joint(D_,.72,.62);T=D_+[0,-2.3,-.3];M=along(D_,T);m.cyl(.62,.5,1.5,BLK,28,M=M,t=D_);m.cyl(.45,1.45,2.0,GOLD,24,M=M,t=D_);m.torus(.63,.07,glow(CYA),28,8,M=M,t=D_+(T-D_)*.45)
+    m.hull([T+np.array(p) for p in((-.22,.4,-.07),(.22,.4,-.07),(-.22,.4,.07),(.22,.4,.07),(-.3,-1.0,0),(.3,-.7,0),(-.28,-2.3,0),(.12,-1.5,.03),(.12,-1.5,-.03))],CHR,imp=2)
+    for s in(-1,1):m.tube(spline([T+[s*.3,.5,0],T+[s*1.1,-.2,-.1],T+[s*1.0,-1.2,-.1],T+[s*.55,-1.9,-.1]],6),np.linspace(.15,.06,19),CHR,8)
+    m.box(2.7,.75,.08,dec(W,art(500,140,lambda im,d,F:d.text((250,70),'MEDEX-1',font=F(96),fill=(20,110,150),anchor='mm')),2,-.04,2.5,.7,1),.01,t=(0,1.6,-2.69),imp=2);clean(m)
+
+@item('panacea','Panacea','Panacea',"One dose that cures anything. Three companies, two governments and every man in Tarkov with a rifle would like to be the one who drinks it.",9600000,1,2,1.6,-20,12)
+def _(m):
+    base(m,2.9,1.2);m.torus(2.25,.13,glow(CYA),48,8,t=(0,1.22,0));c0=np.array([0,5.3,0]);r=2.45
+    def liq(c):
+        q=c['Q'];a=np.arctan2(q[:,2],q[:,0]);w=noise(q*[1,.8,1]+noise(q,.5,2)[:,None]*2.,.75,4);sw=.5+.5*np.sin(a*2+q[:,1]*1.7+w*9);col=lerp((.02,.42,.62),(.20,.98,.95),sw);col=lerp(col,np.tile((1.,.80,.30),(len(q),1)),step(w,.50,.66));col=lerp(col,np.tile((1.,1.,.96),(len(q),1)),(noise(q,6.,2)>.73)*.9);top=q[:,1]>1.35+.08*np.sin(a*3);return np.where(top[:,None],np.array((.74,.90,.94)),col),.97,.95
+    t=np.linspace(-np.pi/2,1.16,26);m.lathe([np.stack([np.maximum(r*np.cos(t),0),r*np.sin(t)],1)],liq,60,t=c0,imp=2);G=flat((.74,.90,.94),.97,.9);x,y=r*np.cos(1.16),r*np.sin(1.16);m.lathe([spline([(x,y),(.78,2.7),(.70,3.6),(.72,4.3)],6)],G,40,t=c0);m.lathe([spline([(.72,4.25),(1.05,4.4),(1.05,4.75),(.8,4.9)],5),[(.8,4.9),(0,4.9)]],GOLD,40,t=c0);m.torus(.82,.11,GOLD,32,8,t=c0+[0,2.75,0]);m.cut(.85,1.2,(2.6,1.3,.12),M=rot(ax=180),t=c0+[0,5.75,0],imp=2)
+    [m.tube(spline([c0+[.7*np.cos(a),4.85,.7*np.sin(a)],c0+[.95*np.cos(a),5.4,.95*np.sin(a)],c0+[.7*np.cos(a),6.05,.7*np.sin(a)]],5),.09,GOLD,8) for _,a in ring(4,1,0,.5)]
+    for i,(_,a) in enumerate(ring(3,1,0,.58)):
+        e=np.array([np.cos(a),0,np.sin(a)]);P=[(2.3,1.1),(2.0,1.9),(2.55,3.2),(2.68,5.0),(2.45,6.3),(1.7,7.45),(.85,8.1)];m.tube(spline([e*q+[0,h,0] for q,h in P],8),np.interp(np.linspace(0,1,49),[0,.3,.8,1],[.3,.2,.15,.1]),GOLD,12);m.sphere(.38,GOLD,14,t=e*2.35+[0,1.2,0]);m.cut(.32,.34,(RED,GRN,PUR)[i],n=6,M=outward(a),t=e*2.86+[0,5.0,0],imp=1.6);m.torus(.34,.08,GOLD,20,6,M=outward(a),t=e*2.80+[0,5.0,0])
+    a=np.linspace(0,2*np.pi*1.0,80);m.torus(2.52,.11,GOLD,56,8,t=c0+[0,-.3,0]);clean(m)
+
+MED=dict(Common='golden_capsule crystal_syringe silver_otoscope',Uncommon='bionic_eye pacemaker spine_implant diamond_molar',Rare='asclepius_rod nano_surgeon bioprinted_kidney cryo_cell_tank pulse_defibrillator',Epic='neural_brain surgical_arm',Legendary='panacea')
+for _k,_v in MED.items():
+    for _i in _v.split(): next(x for x in I if x['key']==_i)['rarity']=_k
+MEDS=set(' '.join(MED.values()).split())
+assert len(I)==70 and len(MEDS)==15 and all('rarity' in x for x in I) and len({x['key'] for x in I})==70
+
+# ================= Detail pass: engraving, panel lines, carbon weave, extra hardware =================
+def _tag(f,k):f.k=k;return f
+for _m,_k in((GOLD,'gold'),(OLDG,'gold'),(CHR,'chrome'),(SS,'chrome'),(TI,'ti'),(PLAT,'chrome'),(BLK,'carbon'),(PLW,'panel'),(BLUE,'enamel')):_m.k=_k
+_flat0,_glow0,_dec0,_wrap0=flat,glow,dec,wrap
+def flat(*a,**k):return _tag(_flat0(*a,**k),'enamel')
+def glow(*a,**k):return _tag(_glow0(*a,**k),'glow')
+def dec(*a,**k):return _tag(_dec0(*a,**k),'decal')
+def wrap(*a,**k):return _tag(_wrap0(*a,**k),'decal')
+_MT=[text([(.5,.5,t,.62)],0,512,64) for t in('TG-MED 07','STERILE','No. 0417','CLASS III','SERVICE','CAUTION 12V')]
+def sky(n,s=1.):                                                # baked studio reflection: dark horizon, soft boxes
+    y=n[:,1]+.22*n[:,0];a=np.arctan2(n[:,0],-n[:,2]);r=.62+.30*step(y,-.5,.9)+.55*np.exp(-((y-.42)/.13)**2)*(.6+.4*np.cos(a*2+.7))-.38*np.exp(-((y-.04)/.10)**2)+.30*np.exp(-((a+.75)/.16)**2)*(np.abs(y)<.9)+.16*np.exp(-((a-1.2)/.10)**2);return 1+(r-.8)*s
+def hsh(a,b):return np.modf(np.abs(np.sin(a*127.1+b*311.7)*43758.5))[0]
+ln=lambda d,w:1-step(d,w*.5,w)
+def rich(m):
+    for p in m.parts:
+        if p['gem'] is not None:continue
+        p['mat']=_rich(p['mat'],getattr(p['mat'],'k',None),p['w'],p['h'],bool(np.allclose(p['P'][p['uv'][:,0]<1e-9].mean(0),p['P'][p['uv'][:,0]>1-1e-9].mean(0),atol=1e-3)) if (p['uv'][:,0]<1e-9).any() and (p['uv'][:,0]>1-1e-9).any() else False,len(p['P'])>12)
+def _rich(mat,k,w,h,loop,curved):
+    sm=min(w,h)
+    def f(c):
+        r=mat(c);col,g,s=r[:3];n=len(c['Q']);col=np.asarray(col)*np.ones((n,3));g=g*np.ones(n);s=s*np.ones(n);H=np.zeros(n) if len(r)<4 else r[3];x,y=c['u']*w,c['v']*h;ex=np.minimum(x,w-x) if not loop else np.full(n,9.);ey=np.minimum(y,h-y);e=np.minimum(ex,ey)
+        K=lambda per:max(1,round(w/per))/w                          # whole number of repeats round a closed part
+        if k=='gold':
+            if sm>.34 and max(w,h)>.9:
+                kx=K(.62)*2*np.pi;yy=y/h;b=.5+.5*np.sign(ey-.07);rows=max(1,round(h/.55));yr=(yy*rows)%1;A=np.abs(yr-.5-.30*np.sin(x*kx));B=np.abs(yr-.5+.30*np.sin(x*kx));C=np.abs(np.hypot(((x*kx/np.pi)%1-.5)*.62,(yr-.5)*.55)-.12);E=np.maximum(np.maximum(ln(A,.10),ln(B,.10)),ln(C,.05))*b;E=np.maximum(E,ln(np.abs(ey-.07),.03))
+                col=col*(1-.62*E)[:,None];H=H-.028*E
+            elif max(w,h)>1.2:z=np.abs(((y if h>w else x)/.16)%1-.5);col=col*(.72+.56*z)[:,None];H=H+.012*z
+            col=np.clip(col*sky(c['N'],1.05)[:,None],0,1);g=np.full(n,.86);s=np.full(n,.95)
+        elif k in('chrome','ti'):
+            b=noise(np.stack([x*.5,y*16,0*x],-1),1.,2);col=col*(.90+.2*b)[:,None]
+            if sm>.5:
+                rg=np.maximum(ln(np.abs(ey-.10),.030),ln(np.abs(ey-.17),.022));col=col*(1-.55*rg)[:,None];H=H-.02*rg
+                if h>1.2 and w>1.5:
+                    t=np.abs((x*K(.9))%1-.5)/K(.9);a=(np.abs(y-h*.5)<.34*min(h,2.))&(t<.05);col=np.where(a[:,None],col*.45,col);H=H-.03*a
+            if k=='ti':col=col*(1+.10*np.stack([np.sin(c['P'][:,1]*.9+2),0*x,np.sin(c['P'][:,1]*.9)],-1))
+            col=np.clip(col*sky(c['N'],1.35)[:,None],0,1);g=np.full(n,.9);s=np.full(n,1.)
+        elif k=='carbon':
+            q=.15;i,j=np.floor(x/q),np.floor(y/q);tw=((i+j)%4<2);fx,fy=(x/q)%1-.5,(y/q)%1-.5;sh=np.where(tw,1-4*fx*fx*.6,1-4*fy*fy*.6);col=np.array((.030,.033,.040))+np.array((.105,.115,.135))*(np.where(tw,.85,.40)*sh)[:,None]
+            if sm>.5:rg=ln(np.abs(e-.09),.03);col=np.where((rg>.5)[:,None],(.30,.24,.11),col)
+            H=H+.006*sh;col=np.clip(col*sky(c['N'],.8)[:,None],0,1);g=np.full(n,.9);s=np.full(n,.8)
+        elif k=='panel' and sm>.7:
+            pw,ph=2.1,1.35;kx=max(1,round(w/pw)) if loop or w>1.5 else 1;ky=max(1,round(h/ph)) if h>1.2 else 1;Y=c['v']*ky;j=np.floor(np.clip(Y,0,ky-1e-6));X=c['u']*kx+(.5*(j%2) if loop else 0);i=np.floor(X)%kx;fx=(X-np.floor(X))*w/kx;fy=(Y-j)*h/ky;W_,H_=w/kx,h/ky;d=np.minimum(np.minimum(fx,W_-fx),np.minimum(fy,H_-fy));t=hsh(i+w,j+h*3)
+            col=col*(.90+.14*hsh(i+3,j+7))[:,None];col=np.where((t>.86)[:,None],col*np.array((.50,.56,.62)),col);se=ln(d,.045);col=col*(1-.80*se)[:,None];H=H-.035*se;hi=ln(np.abs(d-.075),.03);col=np.clip(col*(1+.14*hi)[:,None],0,1)
+            bx,by=np.minimum(fx,W_-fx)-.19,np.minimum(fy,H_-fy)-.19;rr=np.hypot(bx,by);bo=rr<.075;col=np.where(bo[:,None],np.array((.42,.45,.50))*(1-.6*(np.abs(bx+by)<.022))[:,None],col);col=np.where(((rr>=.075)&(rr<.10))[:,None],col*.45,col);H=np.where(bo,H+.02,H)
+            ve=(t<.20)&(np.abs(fx-W_/2)<W_*.30)&(np.abs(fy-H_/2)<H_*.26);sl=ve&((fy/.15)%1<.5);col=np.where(sl[:,None],(.05,.055,.065),col);H=np.where(sl,H-.05,H)
+            lb=(t>.34)&(t<.66)&(W_>1.1)
+            if lb.any():
+                a=np.zeros(n)
+                for z,tx in enumerate(_MT):
+                    q=lb&(np.floor(t*97)%len(_MT)==z)
+                    if q.any():a[q]=sample(tx,(fx[q]-W_/2)/1.25+.5,.5-(fy[q]-H_*.42)/.156)
+                col=lerp(col,np.tile((.10,.16,.24),(n,1)),a*.85);br=lb&(np.abs(fx-W_/2)<.5)&(np.abs(fy-H_*.42+.15)<.022);col=np.where(br[:,None],(.06,.55,.70),col)
+            col=np.clip(col*sky(c['N'],.42)[:,None],0,1);g=np.full(n,.72);s=np.full(n,.6)
+        elif k=='enamel' and sm>.45:
+            q=.20;a=np.stack([x/q,y/q/1.1547],-1);b1=np.abs((a-np.round(a))*[1,1.1547]);a2=a-[.5,.5];b2=np.abs((a2-np.round(a2))*[1,1.1547]);hx=lambda b:np.maximum(b[:,0],b[:,0]*.5+b[:,1]*.866);hd=np.minimum(hx(b1),hx(b2));ed=step(hd,.36,.48)*(e>.20);col=col*(1-.38*ed)[:,None];H=H-.012*ed;ps=ln(np.abs(e-.14),.035) if sm>.8 else 0*x;col=np.where((ps>.5)[:,None],(.86,.66,.24),col);col=np.clip(col*sky(c['N'],.75)[:,None],0,1);g=np.full(n,.88);s=np.full(n,.85)
+        elif k=='glow' and sm>.28:
+            a=np.abs(((x*K(.30)))%1-.5);b=np.abs(((y/.30)+.5*(np.floor(x*K(.30))%2))%1-.5);ce=np.maximum(step(a,.38,.47),step(b,.38,.47));col=np.clip(col*(1-.55*ce)[:,None]+.18*(np.maximum(a,b)<.16)[:,None],0,1)
+        elif k=='decal':g=np.maximum(g,.6)
+        else:
+            po=noise(c['Q'],7.,2);H=H+.018*(po-.5)*(k is None);col=np.clip(col*sky(c['N'],.45)[:,None],0,1)
+        return col,g,s,H
+    return f
+# ---- extra hardware
+Fz=rot(ax=-90)
+def bolts(m,n,r,o,M=None,s=.13,mt=None,off=0,hx=True):
+    M=np.eye(3) if M is None else M
+    for p,a in ring(n,r,0,off):m.cyl(s,-.02,s*.8,mt or CHR,6 if hx else 10,M=M,t=M@np.array(p)+np.array(o,float))
+def gems(m,n,r,o,cols,M=None,s=.16,off=0):
+    for i,(p,a) in enumerate(ring(n,r,0,off)):
+        K=np.eye(3) if M is None else M;Z=K@outward(a);q=K@np.array(p)+np.array(o,float);m.cut(s,s,cols[i%len(cols)],n=6,M=Z,t=q);m.torus(s*1.08,s*.24,GOLD,14,6,M=Z,t=q)
+def gauge(m,o,r=.7,M=None,a=.6,co=(.85,.1,.1)):
+    M=Fz if M is None else M;o=np.array(o,float);m.lathe([[(r,0),(r,.28),(r*.86,.36)],[(r*.86,.36),(r*.80,.28)]],GOLD,30,M=M,t=o)
+    def fc(c):
+        q=c['Q']/r;rr=np.hypot(q[:,0],q[:,2]);t=np.arctan2(q[:,2],q[:,0]);col=np.tile((.93,.94,.94),(len(q),1));k=(rr>.56)&(rr<.72)&(np.abs((t*12/np.pi)%1-.5)>.36);col[k]=(.06,.08,.10);k=(rr>.58)&(rr<.74)&(t>.9)&(t<2.0);col[k]=co;u=q[:,0]*np.cos(a)+q[:,2]*np.sin(a);v=-q[:,0]*np.sin(a)+q[:,2]*np.cos(a);col[(u>-.15)&(u<.6)&(np.abs(v)<.05)]=(.75,.05,.05);col[rr<.12]=(.1,.1,.12);return col,.9,.8
+    m.lathe([[(r*.82,.28),(0,.28)]],_tag(fc,'decal'),30,M=M,t=o,imp=1.8)
+def piston(m,a,b,r=.16):
+    a,b=np.array(a,float),np.array(b,float);c=a*.45+b*.55;m.tube(np.array([a,c]),r,BLK,12);m.tube(np.array([c,b]),r*.55,CHR,10)
+    for p in(a,b):m.sphere(r*1.25,GOLD,12,t=p)
+    m.cyl(r*1.15,-.08,.08,GOLD,14,M=along(a,b),t=c)
+def cable(m,pts,r=.09,co=None,n=8,cl=3):
+    q=spline(pts,n);m.tube(q,r,co or BLK,8)
+    for i in np.linspace(0,len(q)-1,cl+2).astype(int)[1:-1]:m.cyl(r*1.6,-.09,.09,GOLD,10,M=along(q[i-1],q[min(i+1,len(q)-1)]),t=q[i])
+def leaf(m,o,d,up,l=.9,w=.28,mt=None):
+    o,d,up=np.array(o,float),norm(np.array(d,float)),norm(np.array(up,float));sd=norm(np.cross(d,up));up=np.cross(sd,d);m.hull([o,o+d*l*.45+sd*w,o+d*l*.45-sd*w,o+d*l*.45+up*w*.35,o+d*l*.75+sd*w*.55,o+d*l*.75-sd*w*.55,o+d*l+up*w*.5,o+d*l*.4-up*w*.12],mt or GOLD,imp=1.2)
+def plate(m,o,w,h,t1,t2='',M=None,mt=None):
+    a=art(int(w*220),int(h*220),lambda im,d,F:(d.rectangle([6,6,im.width-7,im.height-7],outline=(30,22,8),width=5),d.text((im.width/2,im.height*(.36 if t2 else .5)),t1,font=F(min(im.height*(.40 if t2 else .6),im.width*1.35/len(t1))),fill=(30,22,8),anchor='mm'),t2 and d.text((im.width/2,im.height*.73),t2,font=F(min(im.height*.24,im.width*1.35/len(t2))),fill=(30,22,8),anchor='mm')))
+    m.box(w,h,.1,_dec_k(mt or metal((.86,.66,.26),.92,.6,.85,.9,.02),a,w,h),.02,M=M,t=o,imp=2)
+def _dec_k(mt,a,w,h):return dec(mt,a,2,-.05,w*.96,h*.96,1)
+def crown(m,r,y,n=12,l=.55,t=(0,0,0)):
+    for p,a in ring(n,r,y):leaf(m,np.array(p)+t,[np.cos(a)*.35,1,np.sin(a)*.35],[np.cos(a),0,np.sin(a)],l,l*.34)
+def foot(m,r,h,key,sub,g=True):                                  # ornate base dressing
+    bolts(m,16,r*.80,(0,h,0),s=.09,mt=GOLD,hx=False);m.torus(r*.97,.07,GOLD,56,8,t=(0,h-.02,0));m.torus(r*1.0,.06,GOLD,56,8,t=(0,.16,0))
+    g and gems(m,12,r+.01,(0,h*.54,0),(RED,BLU,GRN),s=min(.13,h*.13));plate(m,(0,h*.55,-r-.07),min(2.2,r*.95),h*.62,key,sub)
+def X1(m):
+    base(m,2.6,1.0);foot(m,2.6,1.0,'AURUM','1 DOSE')
+def xf(m,M,t,i0=0):
+    for p in m.parts[i0:]:p['P']=p['P']@M.T+t;p['N']=p['N']@M.T;p['Mx']=M@p['Mx']
+def x_capsule(m):
+    M0=rot(ay=24)@rot(az=-64);o=np.array([-2.5,1.55,0])
+    for y,mt in((.05,CHR),(.55,GOLD),(1.95,GOLD),(4.3,GOLD),(5.35,GOLD)):m.torus(1.53 if y<3 else 1.57,.075,mt,44,8,M=M0,t=M0@np.array([0,y,0])+o)
+    gems(m,10,1.5,M0@np.array([0,1.25,0])+o,(RED,WHT),M=M0,s=.20);gems(m,10,1.56,M0@np.array([0,4.83,0])+o,(WHT,BLU),M=M0,s=.20)
+    for p,a in ring(8,1.5,0,.5):
+        for y,L in((-.05,-1),):leaf(m,M0@(np.array(p)*.99+[0,y,0])+o,M0@np.array([np.cos(a)*-.35,-1,np.sin(a)*-.35]),M0@np.array([np.cos(a),-.3,np.sin(a)]),1.0,.30)
+    for p,a in ring(3,1.25,0,.1):m.tube(np.array([M0@(np.array(p)+[0,2.0,0])+o,M0@(np.array(p)+[0,4.0,0])+o]),.07,GOLD,8)
+    M=rot(ax=0);i=len(m.parts);xf(m,np.eye(3),np.array([0,1.55,0]));m.box(6.6,.5,3.6,BLK,.16,t=(.1,.3,0));m.box(6.3,.12,3.3,GOLD,.04,t=(.1,.6,0))
+    for x in(-1.9,1.9):
+        for s in(-1,1):m.tube(spline([(x,.6,s*1.1),(x,1.3,s*1.5),(x+.1,2.2,s*1.62)],7),np.linspace(.2,.12,15),GOLD,10);m.sphere(.22,GOLD,12,t=(x+.1,2.3,s*1.62))
+    for q in m.parts[:i]:pass
+    plate(m,(.1,.32,-1.86),2.6,.42,'AURUM  /  1 DOSE');[m.cyl(.13,.62,.75,CHR,6,t=(x,0,z)) for x in(-2.9,3.1) for z in(-1.3,1.3)]
+def x_syringe(m):
+    M=rot(ay=18)@rot(az=-38);o=np.array([0,1.3,0]);P=lambda *p:M@np.array(p,float)+o
+    for y,r in((.12,1.0),(.45,.99),(6.05,.99),(6.3,1.0)):m.torus(r,.085,GOLD,40,8,M=M,t=P(0,y,0))
+    for p,a in ring(4,1.03,0,.10):
+        if np.sin(a)<-.8:continue
+        m.tube(np.array([P(p[0],.2,p[2]),P(p[0],6.3,p[2])]),.085,GOLD,8);[m.sphere(.13,GOLD,10,t=P(p[0],y,p[2])) for y in(1.7,3.2,4.7)]
+    gems(m,8,.99,P(0,6.18,0),(RED,BLU),M=M,s=.13);gems(m,8,.72,P(0,-.2,0),(GRN,WHT),M=M,s=.12);m.torus(.33,.07,CHR,24,8,M=M,t=P(0,-.75,0));m.torus(.33,.07,CHR,24,8,M=M,t=P(0,-1.05,0))
+    for y in np.linspace(7.0,9.0,9):m.torus(.23,.045,GOLD,18,6,M=M,t=P(0,y,0))
+    for s in(-1,1):m.torus(.34,.09,GOLD,22,8,M=M,t=P(s*1.95,6.5,0));m.cut(.22,.22,BLU,M=M,t=P(s*1.95,6.58,0));leaf(m,P(s*.5,9.7,0),M@np.array([s*.9,.8,0]),M@np.array([0,0,-1.]),.75,.22)
+    for p,a in ring(6,.95,0):leaf(m,P(*(np.array(p)+[0,.0,0])),M@np.array([-np.cos(a)*.75,-.8,-np.sin(a)*.75]),M@np.array([np.cos(a),-.6,np.sin(a)]),.8,.26)
+def x_otoscope(m):
+    c0=np.array([0,8.3,0]);M=rot(ax=-98);P=lambda *p:M@np.array(p,float)+c0
+    bolts(m,10,1.12,P(0,-1.1,0),M@rot(ax=180),s=.09,mt=GOLD);m.lathe([[(.62,-1.1),(.62,-1.42),(.5,-1.5)]][::1],CHR,28,M=M@np.diag([1,1,1]),t=c0);m.cyl(.55,1.05,1.5,_tag(lambda c:(np.tile((.10,.35,.55),(len(c['Q']),1))*(1.6-np.hypot(c['Q'][:,0],c['Q'][:,2])*1.6)[:,None],.97,1.),'decal'),28,M=M@rot(ax=180),t=c0)
+    for y in(-.6,-.2,.2):m.torus(1.31,.06,CHR,40,8,M=M,t=P(0,y,0))
+    for y in np.linspace(1.35,2.7,5):m.torus(.95-(y-1.)*.29,.045,GOLD,26,6,M=M,t=P(0,y,0))
+    gauge(m,(1.3,8.3,0),.6,rot(az=-90));gauge(m,(-1.3,8.3,0),.6,rot(az=90),1.9)
+    for y in(.95,1.25,5.15):m.torus(1.03,.08,GOLD,40,8,t=(0,y,0))
+    for s in(-1,1):m.box(.16,2.3,.75,_tag(lambda c:(np.tile((.02,.05,.06),(len(c['Q']),1))+np.array((.05,.8,.75))*((np.abs((c['Q'][:,1]/.26)%1-.5)<.3)&(c['Q'][:,1]<.5))[:,None],.9,.8),'decal'),.05,t=(s*1.02,2.8,0),imp=2);m.box(.12,2.6,1.0,GOLD,.04,t=(s*.97,2.8,0))
+    bolts(m,12,.95,(0,6.0,0),s=.08,mt=CHR);gems(m,8,.80,(0,6.28,0),(BLU,WHT),s=.13);cable(m,[(0,.1,.9),(.3,-.0,1.7),(.9,.35,2.3),(1.2,1.4,2.2),(.6,5.2,1.5),(.3,7.5,1.2)],.09,cl=5)
+def x_eye(m):
+    c0=np.array([0,3.5,0]);B=rot(ax=90);z=lambda q:c0+np.array([0,0,q])
+    m.torus(2.72,.13,BLK,60,10,M=B,t=z(.75));bolts(m,20,2.72,z(.62),B@rot(ax=180),s=.10,mt=GOLD);bolts(m,14,2.06,z(1.66),B,s=.10)
+    for p,a in ring(24,2.5,0):m.box(.10,.26,.34,GOLD,.02,M=B@outward(a),t=B@np.array(p)*1.05+z(.95),imp=.6)
+    for p,a in ring(4,1,0,.5):piston(m,B@np.array(p)*2.45+z(1.0),B@np.array(p)*1.45+z(2.9),.15)
+    for y in np.linspace(1.95,2.35,3):m.torus(1.62,.06,CHR,40,6,M=B,t=z(y))
+    for y in(2.75,2.95):m.torus(1.50,.07,GOLD,40,6,M=B,t=z(y))
+    bolts(m,8,.8,z(3.7),B,s=.1,mt=GOLD)
+    for i,(p,a) in enumerate(ring(9,1.15,0,.3)):q=B@np.array(p)+z(3.0);cable(m,[q,q+[.2*np.cos(a),-.2,.9],q+[.3*np.cos(a),-1.4,1.3+.2*np.sin(a*3)],[.9*np.cos(a*2),.8,1.9+.2*np.sin(a)]],.07,(BLUE,GOLD,BLK)[i%3],6,2)
+    th=.60;Mf=rot(ax=-90);m.torus(2.5*np.sin(th)*1.01,.07,GOLD,48,8,M=Mf,t=c0+[0,0,-2.5*np.cos(th)*1.01])
+    for p,a in ring(3,1,0,.08):d=Mf@np.array(p);u=np.array([.72,1.1,1.5,1.95]);m.tube(np.array([c0+2.56*(np.sin(t)*d+np.cos(t)*np.array([0,0,-1.])) for t in np.linspace(.62,1.85,18)]),np.tile([.05,.15],(18,1)),CHR,8);[m.sphere(.12,GOLD,8,t=c0+2.60*(np.sin(t)*d+np.cos(t)*np.array([0,0,-1.]))) for t in u]
+    foot(m,2.1,.7,'OCULUS 40x','SN 0017')
+def x_pace(m):
+    K=np.diag([1.18,1.,1.])
+    for p,a in ring(14,2.52,0,.5):m.cyl(.12,1.2,1.34,GOLD,6,t=(p[0]*1.18,0,p[2]))
+    m.torus(2.2,.05,GOLD,60,8,M=K,t=(0,1.31,0));m.torus(2.86,.05,CHR,60,8,M=K,t=(0,.40,0));m.torus(2.80,.05,CHR,60,8,M=K,t=(0,.92,0))
+    def pcb(c):
+        q=c['Q'];x=np.minimum(np.abs((q[:,0]/.22)%1-.5),np.abs((q[:,2]/.22)%1-.5));n=hsh(np.floor(q[:,0]/.22),np.floor(q[:,2]/.22));col=np.where(((x<.08)&(n>.35))[:,None],(.80,.62,.22),(.02,.20,.16));return np.where((n>.93)[:,None],(.2,1.,.9),col),.8,.7
+    m.lathe([[(.78,1.30),(.78,1.40),(.70,1.45)]],GOLD,32,t=(0,0,1.45));m.lathe([[(.72,1.37),(0,1.37)]],_tag(pcb,'decal'),32,t=(0,0,1.45),imp=2.2);m.box(.5,.12,.5,BLK,.02,t=(0,1.42,1.45));m.box(.24,.06,.24,glow(CYA),.01,t=(0,1.49,1.45))
+    for s in(-1,1):
+        for zz in(2.6,2.95,3.3):m.torus(.30,.06,GOLD,18,6,M=rot(ax=90),t=(s*1.1,1.02,zz))
+        m.box(.26,.1,1.2,GOLD,.03,t=(s*1.1,1.2,3.0));m.cyl(.16,1.12,1.3,CHR,6,t=(s*1.75,0,3.0));gems(m,1,.0,(s*1.62,1.33,1.45),(RED if s<0 else BLU,),M=rot(az=90) ,s=.17)
+    m.box(.5,.25,1.1,PLW,.05,t=(0,1.25,3.0));m.box(.3,.06,.7,glow(LIM),.01,t=(0,1.4,3.0))
+    for X,Z,r in((-4.55,1.2,10),(-4.2,-1.6,-20),(4.6,1.2,-5),(4.35,-1.5,14)):m.cyl(.27,-.35,.35,CHR,16,M=rot(ay=r)@rot(ax=90),t=(X,.25,Z));m.torus(.28,.06,GOLD,18,6,M=rot(ay=r)@rot(ax=90),t=(X,.25,Z))
+def x_spine(m):
+    off=lambda y:np.array([0,y,.5*np.sin(y*.32)])
+    for i in range(5):
+        k=1.12-.07*i;o=off(.3+2.36*i)+[0,0,.9]
+        for p,a in ring(6,1.5,0,.25):
+            if np.sin(a)<-.5:continue
+            m.cyl(.13*k,0,.12,CHR,6,M=outward(a),t=o+np.array([p[0]*1.22*k*.98,1.0,p[2]*k*.98]))
+        m.box(2.3*k,.34,.22,(CHR,GOLD)[i%2],.06,t=o+[0,1.0,-2.75*k]);m.cyl(.2,-.1,.16,GOLD,6,M=Fz,t=o+[0,1.0,-2.85*k]);m.torus(1.66*k,.06,GOLD,44,6,M=np.diag([1.22,1,1]),t=o+[0,.28,0]);m.torus(1.66*k,.06,GOLD,44,6,M=np.diag([1.22,1,1]),t=o+[0,1.68,0])
+        for s in(-1,1):m.sphere(.17*k,glow(CYA),10,t=o+[s*3.15*k,1.5,-2.2*k]);m.torus(.30*k,.06,GOLD,16,6,M=along((0,0,0),(s*1.4,.3,-.2)),t=o+[s*2.55*k,1.38,-2.05*k])
+        if i<4:
+            for s,co in((-1,flat((.86,.08,.10),.8,.6)),(1,BLUE)):cable(m,[o+[s*1.95*k,.9,-.4],o+[s*2.5*k,1.6,-.7],o+[s*2.45*k,2.6,-.6],off(.3+2.36*(i+1))+[s*1.9*(k-.07),.9,.5]],.10,co,6,1)
+            [piston(m,o+[s*.72*k,1.45,1.55*k],off(.3+2.36*(i+1))+[s*.72*(k-.07),.5,.9+1.55*(k-.07)],.12) for s in(-1,1)]
+    xf(m,np.eye(3),np.array([0,1.1,0]));i=len(m.parts);base(m,2.9,1.1);xf(m,np.eye(3),np.array([0,0,.2]),i);i=len(m.parts);foot(m,2.9,1.1,'VERTEX V5','TITANIUM');xf(m,np.eye(3),np.array([0,0,.2]),i)
+def x_molar(m):
+    for p,a in ring(8,1.36,0,.5):q=rot(ax=90)@np.array(p)+[0,4.75,-1.96];m.cut(.17,.17,(RED,BLU)[int(a*9)%2],n=6,M=rot(ax=-90),t=q);m.torus(.19,.045,GOLD,14,6,M=rot(ax=90),t=q)
+    for x in(-1,1):
+        for z in(-1,1):
+            p=spline([(x*.95,4.3,z*.8),(x*1.15,3.1,z*.95),(x*1.05,1.9,z*.85),(x*.75,1.0,z*.6)],12);n=len(p);r=np.linspace(1.02,.30,n);a=np.linspace(0,5.5*np.pi,n)*x+z;q=p+np.stack([r*np.cos(a),0*a,r*np.sin(a)],1);m.tube(q,np.linspace(.11,.06,n),GOLD,8);[leaf(m,q[j],[np.cos(a[j]+1.2*x),.5,np.sin(a[j]+1.2*x)],[np.cos(a[j]),0,np.sin(a[j])],.55,.17) for j in range(3,n-4,5)]
+            m.torus(.40,.09,GOLD,20,8,t=(x*.78,1.12,z*.62))
+    t=np.linspace(0,2*np.pi,73)[:-1];yy=.16*np.sin(t*4)+.15;f=lambda t,y:np.array([np.sign(np.cos(t))*abs(np.cos(t))**.77*2.33,5.+y,np.sign(np.sin(t))*abs(np.sin(t))**.77*2.03]);m.tube(np.array([f(a,b) for a,b in zip(t,yy)]),.08,GOLD,8,True)
+    for a in np.linspace(0,2*np.pi,15)[:-1]:
+        if np.sin(a)<-.75:continue
+        q=f(a,-.12+.16*np.sin(a*4)+.15-.1);n=norm(np.array([np.cos(a),0,np.sin(a)]));m.sphere(.13,GOLD,8,t=q);m.sphere(.09,GOLD,8,t=q+[0,-.2,0])
+    for x,z in((-1,-.9),(1.05,-.8),(-1,.9),(1.05,.9)):V_=np.vstack([p['P'] for p in m.parts if len(p['P'])>150 and p['P'][:,1].min()>2.5]);yt=V_[np.hypot(V_[:,0]-x,V_[:,2]-z)<.3][:,1].max();m.cut(.26,.26,WHT,n=8,t=(x,yt+.03,z));m.torus(.28,.08,GOLD,18,6,t=(x,yt-.01,z))
+    foot(m,2.6,1.1,'GRAND PRIX','DENTAL CONGRESS')
+def x_rod(m):
+    for y in(2.0,4.2,6.4,8.6,10.8,12.9):m.lathe([spline([(.46,y-.2),(.68,y),(.46,y+.2)],4)],CHR if int(y)%2 else GOLD,26);gems(m,5,.60,(0,y,0),(RED,BLU,WHT),s=.11,off=.05)
+    for s in(-1,1):
+        st=spline([(s*.9,1.2,-1.2),(s*1.9,2.0,-1.0),(s*2.3,3.4,-.5),(s*2.0,4.9,-.1)],12);m.tube(st,np.linspace(.10,.04,len(st)),GOLD,8)
+        for j in range(2,len(st),3):
+            d=norm(st[min(j+1,len(st)-1)]-st[j-1])
+            for q in(-1,1):leaf(m,st[j],d*.7+np.array([q*.7*s,.1,-.25]),[0,.1,-1],.78,.20)
+    for i,(p,a) in enumerate(ring(14,.58,14.0)):leaf(m,p,[np.cos(a)*.6,.8,np.sin(a)*.6],[np.cos(a),-.3,np.sin(a)],.7,.17)
+    gems(m,16,2.6,(0,.35,0),(RED,BLU,GRN,WHT),s=.14);bolts(m,20,2.25,(0,.72,0),s=.07,mt=CHR,hx=False);m.torus(2.6,.07,GOLD,56,8,t=(0,.08,0));plate(m,(0,.98,-1.98),1.9,.42,'PRIMUM NON NOCERE',M=rot(ax=10));m.torus(1.96,.07,GOLD,48,8,t=(0,1.2,0));[leaf(m,(1.9*np.cos(a),1.22,1.9*np.sin(a)),[-np.cos(a),.12,-np.sin(a)],[0,1,0],1.0,.28) for _,a in ring(12,1,0)]
+def x_bot(m):
+    c0=np.array([0,3.3,0]);f=c0+[0,.12,-2.1]
+    for s in(-1,1):
+        for z,r in((-.7,20),(.9,-14)):m.hull([c0+np.array([s*x,y,z+d]) for x,y in((1.15,1.28),(1.95,.78),(1.05,1.10),(1.85,.60)) for d in(-.65,.65)],_tag(lambda c,s=s:BLUE(c),'enamel'));[m.cyl(.09,0,.1,GOLD,6,M=rot(az=-s*28),t=c0+[s*1.55,1.06,z+d]) for d in(-.42,.42)]
+        m.cyl(.34,0,.4,BLK,20,M=Fz,t=f+[s*1.05,.45,.25]);m.lathe([[(.27,.4),(0,.46)]],glow(CYA),20,M=Fz,t=f+[s*1.05,.45,.25]);m.torus(.34,.06,GOLD,20,6,M=Fz,t=f+[s*1.05,.45,-.12])
+        q=c0+[s*1.1,-.75,-1.9];e=q+[s*.5,-.5,-1.2];w=e+[-s*.45,-.6,-.9];m.sphere(.27,BLK,12,t=q);m.tube(np.array([q,e]),.15,CHR,10);m.sphere(.22,GOLD,12,t=e);m.tube(np.array([e,w]),.12,PLW,10);m.sphere(.16,glow(AMB),10,t=w);m.hull([w+np.array(p) for p in((-.1,0,0),(.1,0,0),(0,.05,0),(0,-.9,-.35),(0,-.25,-.35),(0,0,-.1))],CHR)
+        for i,z in enumerate((-1.45,0,1.45)):
+            a=c0+[s*1.9*(1 if i==1 else .8),-.1,z];k=np.array([s*(4.1 if i==1 else 3.7),4.6,z*2.0]);t=np.array([s*(5.6 if i==1 else 5.0),0,z*2.9]);w=k*.35+t*.65;u=np.array([0,-.42,0]);piston(m,a+[s*.3,-.35,0],a*.3+k*.7+u,.13);cable(m,[a+[0,.35,0],a*.6+k*.4+[0,.75,0],a*.2+k*.8+[0,.55,0],k+[s*.1,.38,0]],.06,(BLUE,GOLD,BLK)[i],5,2);m.torus(.43,.08,BLK,20,8,M=rot(ax=90,ay=30*s),t=k);M=along(k,w);m.lathe([[(.30,.5),(.38,.7),(.34,1.5),(.25,1.75)]],PLW,16,M=M,t=k);m.torus(.37,.05,GOLD,16,6,M=M,t=k+M@np.array([0,.72,0]));M2=along(a,k);[m.torus(.30,.055,GOLD,16,6,M=M2,t=a+(k-a)*z2) for z2 in(.3,.5)]
+    bolts(m,8,.72,c0+[0,1.5,0],s=.08);bolts(m,12,.95,f+[0,0,-.52],Fz,s=.07,mt=CHR)
+    m.cyl(.8,-.25,.25,BLK,28,M=rot(ax=90),t=c0+[0,0,2.45]);[m.box(.08,.9,.3,GOLD,.02,t=c0+[x,0,2.75]) for x in(-.45,-.15,.15,.45)]
+def x_kidney(m):
+    c0=np.array([0,5.,0]);M=rot(az=-10)
+    def sp(v):
+        v=norm(np.atleast_2d(np.array(v,float)));P=v*np.array([1.75,2.75,1.35]);P[:,0]+=.34*v[:,1]**2*1.9-.5;P[:,0]-=np.exp(-((v-np.array([1,0,0]))**2).sum(1)/.28);return P@M.T+c0
+    for co,z0,f in((flat((.95,.10,.12),.9,.8),-1.,1),(flat((.12,.35,.95),.9,.8),-.8,-1)):
+        for k in range(4):
+            t=np.linspace(0,1,26);a=f*(.35+.55*k)*t+.12*np.sin(t*7+k);v=np.stack([.9-1.7*t,np.sin(a)*1.1*t**.7+.06*f,z0*(.35+.75*np.sin(t*2.4))],1);q=sp(v);m.tube(q,np.linspace(.17,.04,26),co,8);j=14;b=v[j]+np.outer(np.linspace(0,1,12),[-.5,-f*.55,0])+0;m.tube(sp(b),np.linspace(.09,.03,12),co,6)
+    R=3.9;cc=np.array([-.1,5.,.1])
+    for an in np.linspace(-.22*np.pi,1.22*np.pi,23):
+        o=np.array([np.cos(an),np.sin(an),0]);m.cyl(.09,0,.12,GOLD,6,M=Fz,t=cc+o*R+[0,0,-.33])
+    a=np.linspace(-.26*np.pi,1.26*np.pi,70)
+    for dz in(-.3,.3):m.tube(np.stack([cc[0]+4.02*np.cos(a),5+4.02*np.sin(a),0*a+.1+dz],1),.07,GOLD,8)
+    for an in(.30*np.pi,.97*np.pi):o=np.array([np.cos(an),np.sin(an),0]);piston(m,cc+o*3.7,cc+o*2.75,.14)
+    gauge(m,(-2.9,2.0,-.75),.55);gauge(m,(2.9,2.0,-.75),.55,None,2.)
+    for s in(-1,1):m.box(1.4,1.0,1.0,BLK,.12,t=(s*1.9,1.5,-.1));bolts(m,4,.5,(s*1.9,2.42,.1),s=.08,mt=GOLD,off=.5);cable(m,[(s*2.3,1.4,.6),(s*3.6,2.0,1.1),(s*4.4,4.0,.7),(s*3.7,6.4 if s<0 else 3.2,.4)],.10,(BLUE,BLK)[s>0],8,3)
+    m.cyl(.9,1.1,1.7,CHR,32,t=(0,0,.1));m.lathe([[(.75,1.7),(0,1.75)]],glow(CYA),32,t=(0,0,.1));bolts(m,8,.82,(0,1.7,.1),s=.07,mt=GOLD)
+    for x,y,z in((3.7,6.3,-.45),(4.1,4.9,.1)):m.torus(.5,.09,GOLD,22,8,M=along((0,0,0),(1,.5,0)),t=(x-.1,y,z))
+    foot(m,2.9,1.1,'RENAL-X','BIOPRINT 04')
+def x_cryo(m):
+    for y in(2.9,6.6):m.torus(3.95,.09,CHR,72,8,t=(0,y,0))
+    bolts(m,28,3.2,(0,9.12,0),s=.12,mt=GOLD);bolts(m,12,1.85,(0,11.6,0),s=.10,mt=GOLD);bolts(m,14,1.95,(0,9.84,0),s=.11)
+    for p,a in ring(18,4.0,7.42):m.cyl(.12,0,.14,CHR,6,M=outward(a),t=p)
+    A=lambda an,r,y:np.array([r*np.sin(np.radians(an)),y,-r*np.cos(np.radians(an))])
+    for i,an in enumerate((-58,-74)):m.tube(spline([A(an,2.3,9.6),A(an,3.5,9.9),A(an,4.45,9.0),A(an,4.5,7.2),A(an,4.5,4.0),A(an,4.3,2.6),A(an,3.8,2.3)],9),.20,(GOLD,BLUE)[i],12);[m.torus(.25,.08,CHR,18,8,t=A(an,4.5,y)) for y in(4.2,5.6,7.0)]
+    m.torus(.55,.11,flat((.88,.08,.08),.8,.6),26,8,M=rot(ay=66)@rot(ax=90),t=A(-66,5.05,5.6));m.tube(np.array([A(-66,4.3,5.6),A(-66,5.1,5.6)]),.13,CHR,10);m.tube(np.array([A(-58,4.5,5.6),A(-74,4.5,5.6)]),.22,CHR,12)
+    K=rot(ay=-24);gauge(m,K@np.array([0,7.95,-3.75]),.72,rot(ay=-24)@rot(ax=-62));K=rot(ay=10);gauge(m,K@np.array([0,7.95,-3.75]),.72,K@rot(ax=-62),2.1)
+    for s in(-1,1):m.tube(spline([(s*1.2,11.1,-1.6),(s*1.8,10.9,-2.2),(s*2.1,9.9,-2.5),(s*2.2,9.3,-2.5)],6),.11,BLK,8)
+    L=art(600,190,lambda im,d,F:(d.rectangle([0,0,600,190],fill=(240,186,20)),[d.polygon([(i*50-30,0),(i*50,0),(i*50-30,34),(i*50-60,34)],fill=(20,20,22)) for i in range(14)],d.text((300,90),'LIQUID NITROGEN',font=F(56),fill=(20,20,22),anchor='mm'),d.text((300,150),'-196°C  CRYO HAZARD',font=F(36),fill=(20,20,22),anchor='mm')));Kn=rot(ay=7);t=np.linspace(-.42,.42,16);P=np.array([[[3.97*np.sin(x-.12),y,-3.97*np.cos(x-.12)] for x in t] for y in(3.0,2.05)]);m.grid(P,_tag(lambda c:(put(np.tile((.9,.7,.1),(len(c['u']),1)),L,np.clip(c['u'],0,.999),np.clip(c['v'],0,.999)),.5,.3),'decal'),N=norm(P*[1,0,1]),imp=2.4)
+    for p,a in ring(4,1,0,.5):o=np.array([np.cos(a),0,np.sin(a)]);m.box(.6,6.0,.35,BLK,.1,M=rot(ay=90-np.degrees(a)),t=o*4.15+[0,4.6,0]);[m.cyl(.14,0,.12,GOLD,6,M=outward(a),t=o*4.3+[0,y,0]) for y in(2.0,4.6,7.1)]
+    gems(m,0,1,(0,0,0),(RED,))
+def x_defib(m):
+    for s in(-1,1):
+        for sy,y in((1,5.9),(-1,1.3)):m.box(1.3,1.5,1.3,BLK,.3,t=(s*5.5,y,-2.2));[m.cyl(.13,0,.14,GOLD,6,M=Fz,t=(s*5.5+dx,y+dy,-2.83)) for dx,dy in((-.3,.35),(.3,-.35))]
+        m.box(.15,3.0,3.2,GOLD,.05,t=(s*5.82,3.6,.2));[m.box(.14,.22,2.6,BLK,.04,t=(s*5.92,2.5+i*.44,.2)) for i in range(6)]
+    for i in range(6):m.box(.7,.38,.2,(PLW,PLW,BLUE,PLW,PLW,flat((.9,.1,.1)))[i],.07,t=(-4.5+i*.95,1.3,-2.72));m.box(.4,.05,.05,glow((CYA,LIM,AMB)[i%3]),.01,t=(-4.5+i*.95,1.62,-2.70))
+    m.torus(.0+1.45,.07,CHR,44,8,M=Fz,t=(3.7,4.2,-2.5));bolts(m,10,1.45,(3.7,4.2,-2.5),Fz,s=.08,mt=GOLD)
+    for s in(-1,1):m.box(6.9,.14,.2,GOLD,.04,t=(-1.8,3.55+s*2.02,-2.66));m.box(.14,4.1,.2,GOLD,.04,t=(-1.8+s*3.4,3.55,-2.66))
+    for x in(2.6,3.2,3.8,4.4):m.cyl(.2,0,.25,GOLD,16,M=Fz,t=(x,1.3,-2.6));m.cyl(.11,.2,.27,BLK,12,M=Fz,t=(x,1.3,-2.6))
+    m.tube(spline([(-.9,6.4,1.7),(-.85,8.3,1.9),(-.5,8.7,1.9),(.5,8.7,1.9),(.85,8.3,1.9),(.9,6.4,1.7)],7),.2,CHR,10);plate(m,(0,6.1,-2.69),2.0,.5,'PULSE-X','GOLD ED.')
+    for s in(-1,1):
+        o=np.array([s*2.9,6.75,.1]);M=rot(ay=s*6);P=lambda *p:M@np.array(p,float)+o
+        [m.cyl(.12,.9,1.05,GOLD,6,t=P(x,0,z)) for x in(-1.1,1.1) for z in(-1.3,1.3)];[m.box(.12,.1,1.9,GOLD,.03,M=M,t=P(x,1.0,0)) for x in(-.75,.75)];[m.torus(.44,.06,GOLD,20,6,M=M@rot(ax=90),t=P(0,1.75,z)) for z in(-1.3,-.3,.3,1.3)];m.box(.7,.3,.5,PLW,.06,M=M,t=P(0,1.15,0));m.box(.45,.06,.3,glow(CYA),.01,M=M,t=P(0,1.32,0))
+def x_brain(m):
+    c0=np.array([0,7.1,0]);E=lambda an,ph,k=1.:c0+np.array([2.95*np.cos(an)*np.cos(ph),2.38*np.sin(ph),3.45*np.sin(an)*np.cos(ph)])*k
+    for i,(an,ph) in enumerate(((-2.1,.75),(-1.05,.72),(-2.75,.55),(-.40,.55),(.5,.75),(2.6,.75),(-1.75,.38),(-1.30,.36))):
+        q=E(an,ph,1.02);M=along(c0,q+[0,.8,0]);m.box(.85,.16,.65,_tag(lambda c:BLK(c),'carbon'),.03,M=M,t=q);m.box(.42,.1,.32,glow((CYA,AMB,VIO)[i%3]),.02,M=M,t=q+M@np.array([0,.11,0]));[m.box(.07,.06,.22,GOLD,.01,M=M,t=q+M@np.array([x,-.05,z])) for x in(-.3,-.1,.1,.3) for z in(-.4,.4)]
+        an2=an;e=np.array([3.55*np.cos(an2),6.75,4.05*np.sin(an2)]);cable(m,[q+M@np.array([.35,.1,0]),q*.5+e*.5+np.array([np.cos(an),0,np.sin(an)])*.7,e],.07,(GOLD,BLUE,BLK)[i%3],8,2)
+    for z in np.linspace(-2.7,2.7,8):m.sphere(.13,GOLD,10,t=c0+[0,2.28*np.sqrt(max(0,1-(z/3.6)**2))+.02,z])
+    m.tube(np.array([c0+[0,2.26*np.sqrt(max(0,1-(z/3.6)**2)),z] for z in np.linspace(-3.1,3.1,30)]),.06,GOLD,8)
+    for p,a in ring(40,1,0):m.box(.07,.42,.12,BLK,.02,M=rot(ay=90-np.degrees(a)),t=(3.78*np.cos(a),6.5,4.28*np.sin(a)),imp=.6)
+    for i,(p,a) in enumerate(ring(12,1,0,.3)):cable(m,[(.45*np.cos(a),3.6+.12*(i%3),.6+.4*np.sin(a)),(1.3*np.cos(a),2.9,1.2*np.sin(a)+.2),(1.8*np.cos(a),1.9,1.8*np.sin(a)),(1.9*np.cos(a),1.35,1.9*np.sin(a))],.08,(GOLD,BLUE,flat((.88,.08,.1)))[i%3],7,1);m.cyl(.17,1.3,1.6,CHR,10,t=(1.9*np.cos(a),0,1.9*np.sin(a)))
+    S=art(520,190,lambda im,d,F:(d.rectangle([0,0,520,190],fill=(6,14,20)),d.line([(x,95+40*np.sin(x*.09)*np.sin(x*.021)+18*np.sin(x*.31)) for x in range(20,330,3)],fill=(80,235,255),width=5),d.text((430,62),'9.0 s',font=F(54,True),fill=(255,190,70),anchor='mm'),d.text((430,132),'OFFLINE',font=F(34),fill=(255,80,80),anchor='mm')));m.box(2.9,1.05,.3,dec(BLK,S,2,-.15,2.65,.85,1),.06,M=rot(ax=18),t=(0,1.95,-2.55),imp=2.2)
+    foot(m,3.3,1.4,'CORTEX-9','SYNTHETIC')
+def x_arm(m):
+    A=np.array([0,4.5,.6]);B_=np.array([0,10.6,3.3]);C_=np.array([0,12.0,-3.2]);D_=np.array([0,8.9,-5.0]);X=rot(az=90)
+    for p,r,w in((A,1.55,1.35),(B_,1.3,1.15),(C_,1.,.9)):
+        for s in(-1,1):bolts(m,8,r*.86,np.array(p)+[s*w,0,0],rot(az=-90*s),s=.10,mt=GOLD);m.cyl(r*.22,0,.16,CHR,6,M=rot(az=-90*s),t=np.array(p)+[s*(w+.1),0,0])
+        m.torus(r*1.01,.07,GOLD,44,8,M=X,t=p)
+    for s in(-1,1):piston(m,A+[s*1.05,1.2,1.5],A*.25+B_*.75+[s*.9,-.1,.75],.22);piston(m,B_+[s*.8,.95,-1.1],B_*.3+C_*.7+[s*.62,.85,0],.17)
+    cable(m,[A+[-1.5,.3,.9],A+[-2.0,2.6,2.6],B_+[-1.8,-1.0,1.4],B_+[-1.5,1.0,.3],(B_+C_)/2+[-1.25,1.0,0],C_+[-1.0,.7,.3]],.14,BLUE,12,6);cable(m,[A+[-1.5,-.1,1.1],A+[-2.3,2.3,3.0],B_+[-2.1,-1.1,1.7],B_+[-1.6,1.3,.5],(B_+C_)/2+[-1.1,1.3,0],C_+[-.8,1.0,.2]],.10,flat((.88,.08,.1)),12,6)
+    q=D_+[1.0,-.1,-.6];m.cyl(.48,0,1.3,BLK,24,M=Fz,t=q);m.lathe([[(.38,1.3),(0,1.36)]],glow(CYA),24,M=Fz,t=q,imp=1.5);m.torus(.48,.08,GOLD,24,8,M=Fz,t=q+[0,0,-1.25]);[m.sphere(.09,glow((.95,.95,.85)),8,t=q+np.array([.40*np.cos(a),.40*np.sin(a),-1.28])) for a in np.arange(6)*np.pi/3];m.tube(np.array([D_+[.4,0,0],q]),.2,CHR,10)
+    for i,an in enumerate((-50,-25,25,50)):M=rot(ay=an);m.cyl(.3,0,.16,(flat((.9,.1,.1)),glow(LIM),glow(AMB),BLUE)[i],18,M=M@Fz,t=M@np.array([0,1.62,-2.68]));m.torus(.33,.06,GOLD,20,6,M=M@Fz,t=M@np.array([0,1.62,-2.7]))
+    bolts(m,20,2.35,(0,2.2,0),s=.10,mt=GOLD);bolts(m,24,2.86,(0,.92,0),s=.07,mt=CHR,hx=False);m.torus(1.75,.1,GOLD,44,8,t=(0,2.5,0));m.torus(1.75,.1,GOLD,44,8,t=(0,2.95,0));gauge(m,(1.1,3.7,-1.05-.0),.42,Fz);gauge(m,(-.0,3.7,-.9),.42,Fz,2.2)
+    m.hull([(x,y,z) for x in(-.95,.95) for y,z in((6.2,-.25),(8.9,.95),(6.3,-.02),(8.9,1.2))],BLUE);plate(m,(0,7.55,.24),1.5,.5,'MEDEX-1',M=rot(ax=-24.)@rot())
+def x_pan(m):
+    c0=np.array([0,5.3,0]);r=2.56
+    S=lambda a,ph,k=1.:c0+r*k*np.array([np.cos(a)*np.cos(ph),np.sin(ph),np.sin(a)*np.cos(ph)])
+    for i in range(3):
+        a0=(i+.58+.5)*2*np.pi/3
+        for s in(-1,1):
+            t=np.linspace(0,1,40);ph=-.95+1.95*t;a=a0+s*(.10+.34*np.sin(t*np.pi*2)*(1-.35*t));q=np.array([S(x,y) for x,y in zip(a,ph)]);m.tube(q,.065,GOLD,8);[leaf(m,q[j],q[j+1]-q[j-1]+np.cross(q[j]-c0,[0,1,0])*s*.14,q[j]-c0,.55,.15) for j in range(4,37,5)]
+        m.cut(.24,.26,(RED,PUR,GRN)[i],n=6,M=along(c0,S(a0,.62)),t=S(a0,.62,1.02));m.torus(.27,.06,GOLD,18,6,M=along(c0,S(a0,.62)),t=S(a0,.62,1.01));m.cut(.2,.22,WHT,n=6,M=along(c0,S(a0,-.55)),t=S(a0,-.55,1.02));m.torus(.23,.05,GOLD,18,6,M=along(c0,S(a0,-.55)),t=S(a0,-.55,1.01))
+    for p,a in ring(36,2.56,-.3):m.sphere(.10,GOLD,8,t=c0+np.array(p)*[1.03,1,1.03])
+    m.torus(2.5,.05,CHR,56,6,t=c0+[0,-.12,0]);m.torus(2.5,.05,CHR,56,6,t=c0+[0,-.48,0])
+    for y in(2.95,3.5,4.0):m.torus(.80 if y<3.2 else .76,.06,GOLD,30,8,t=c0+[0,y,0])
+    for p,a in ring(10,.86,4.1):leaf(m,c0+p,[np.cos(a)*.7,-.9,np.sin(a)*.7],[np.cos(a),.6,np.sin(a)],.75,.18)
+    gems(m,8,1.04,c0+[0,4.58,0],(RED,BLU,GRN,WHT),s=.13);crown(m,.95,4.85,8,.7,c0);crown(m,2.0,1.2,18,.62)
+    s=spline([(1.1*np.cos(a),1.25+.16*a,1.1*np.sin(a)) for a in np.linspace(0,3.2*np.pi,20)],5);m.tube(s,np.interp(np.linspace(0,1,len(s)),[0,.3,.85,1],[.05,.17,.15,.19]),_tag(lambda c:(lerp((.02,.28,.12),(.10,.78,.36),(np.abs((c['v']*60)%1-.5)*2)*np.abs((c['u']*8)%1-.5)*2),.9,.85),'decal'),12)
+    foot(m,2.9,1.2,'PANACEA','SANAT OMNIA')
+EX=dict(golden_capsule=x_capsule,crystal_syringe=x_syringe,silver_otoscope=x_otoscope,bionic_eye=x_eye,pacemaker=x_pace,spine_implant=x_spine,diamond_molar=x_molar,asclepius_rod=x_rod,nano_surgeon=x_bot,bioprinted_kidney=x_kidney,cryo_cell_tank=x_cryo,pulse_defibrillator=x_defib,neural_brain=x_brain,surgical_arm=x_arm,panacea=x_pan)
+def _up(it):
+    f0=it['f'];x=EX[it['key']]
+    def f(m):f0(m);x(m);rich(m)
+    it['f']=f
+for _i in I[55:]:_up(_i)

@@ -20,7 +20,7 @@ public sealed record BlackMarketRedsMetadata : IModMetadata
     public string Name { get; init; } = "BlackMarketReds";
     public string Author { get; init; } = "BlackMarketReds";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.4.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.5.0");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public bool HasPrepatcher { get; init; }
     public List<string>? Incompatibilities { get; init; }
@@ -38,6 +38,8 @@ public sealed record RedConfig
     public double TechLooseChancePercent { get; init; } = 1.0;
     public double DocumentContainerChancePercent { get; init; } = 0.5;
     public double DocumentLooseChancePercent { get; init; } = 5.0;
+    public double MedicalContainerChancePercent { get; init; } = 0.5;
+    public double MedicalLooseChancePercent { get; init; } = 1.0;
     public Dictionary<string, double> RarityWeights { get; init; } = new()
     {
         ["Common"] = 100, ["Uncommon"] = 50, ["Rare"] = 20, ["Epic"] = 8, ["Legendary"] = 4,
@@ -152,6 +154,7 @@ public sealed class BlackMarketRedsMod(
         var treasure = Spawning(added, "treasure");
         var tech = Spawning(added, "tech");
         var documents = Spawning(added, "document");
+        var medical = Spawning(added, "medical");
         var electronics = templateTable.Items.Values.Where(i => i.Parent == RedLoot.ElectronicsParent).Select(i => i.Id).ToHashSet();
         var techMaps = config.TechMaps.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var foundTechMaps = new List<string>();
@@ -182,6 +185,17 @@ public sealed class BlackMarketRedsMod(
             location.LooseLoot?.AddTransformer(loot =>
             {
                 RedLoot.AddToLooseLoot(loot, documents, config.DocumentLooseChancePercent, RedLoot.Intelligence);
+                return loot;
+            });
+
+            location.StaticLoot?.AddTransformer(loot =>
+            {
+                RedLoot.AddToContainers(loot, medical, config.MedicalContainerChancePercent, RedLoot.IsMedicalContainer);
+                return loot;
+            });
+            location.LooseLoot?.AddTransformer(loot =>
+            {
+                RedLoot.AddToLooseLoot(loot, medical, config.MedicalLooseChancePercent, RedLoot.RareMedical);
                 return loot;
             });
 
@@ -252,6 +266,8 @@ public sealed class BlackMarketRedsMod(
                 TechMaps = config.TechMaps ?? [],
                 DocumentContainerChancePercent = Math.Clamp(config.DocumentContainerChancePercent, 0, 95),
                 DocumentLooseChancePercent = Math.Clamp(config.DocumentLooseChancePercent, 0, 95),
+                MedicalContainerChancePercent = Math.Clamp(config.MedicalContainerChancePercent, 0, 95),
+                MedicalLooseChancePercent = Math.Clamp(config.MedicalLooseChancePercent, 0, 95),
                 RarityWeights = config.RarityWeights ?? new RedConfig().RarityWeights,
                 TechContainerChancePercent = Math.Clamp(config.TechContainerChancePercent, 0, 95),
                 TechLooseChancePercent = Math.Clamp(config.TechLooseChancePercent, 0, 95),

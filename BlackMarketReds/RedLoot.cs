@@ -21,6 +21,27 @@ public static class RedLoot
         new("578f8782245977354405a1e3"), // Safe
     ];
 
+    private static readonly HashSet<MongoId> MedicalContainers =
+    [
+        new("5909d24f86f77466f56e6855"), // Medical bag
+        new("61aa1ead84ea0800645777fd"), // Medical bag, rich
+        new("6a6a5d72aea4403293078e59"), // Medical bag, lift
+        new("5909d4c186f7746ad34e805a"), // Medical case
+        new("5d6fe50986f77449d97f7463"), // Medical supply crate
+        new("6a8d772580569cbd9a0332be"), // Medical supply crate, locked
+    ];
+
+    // Loose medical reds only spawn where one of these rarer medical items can spawn.
+    public static readonly HashSet<MongoId> RareMedical =
+    [
+        new("5c0530ee86f774697952d952"), // LEDX
+        new("5af0534a86f7743b6f354284"), // Ophthalmoscope
+        new("5c052e6986f7746b207bc3c9"), // Defibrillator
+        new("5b4335ba86f7744d2837a264"), // Blood set
+        new("619cc01e0a7c3a1a2731940c"), // Medical tools
+        new("69bb435ff609db77390b0e25"), // Aceso analyzer
+    ];
+
     // Loose documents only spawn where an intelligence folder can spawn.
     public static readonly HashSet<MongoId> Intelligence = [new("5c12613b86f7743bbe2c3f76")];
 
@@ -39,6 +60,8 @@ public static class RedLoot
     public static bool IsTechContainer(MongoId container, List<ItemDistribution> items) => TechContainers.Contains(container);
 
     public static bool IsDocumentContainer(MongoId container, List<ItemDistribution> items) => DocumentContainers.Contains(container);
+
+    public static bool IsMedicalContainer(MongoId container, List<ItemDistribution> items) => MedicalContainers.Contains(container);
 
     /// <summary>Splits one combined chance between the reds, by spawn weight.</summary>
     private static double Share(double total, double chancePercent, double weight, double allWeights) =>

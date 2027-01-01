@@ -3,7 +3,7 @@ from multiprocessing import Pool
 def one(i):
     it=items.I[i];t=time.time()
     try:
-        m=Model();it['f'](m);R=view(*it['view']);b=bake(m,np.array([0,0,-1.])@R,int(os.environ.get('S',1024)));P=b['P'];off=-(P.min(0)+P.max(0))/2;off[1]=-P[:,1].min();b['P']=P+off;b['R']=R;pickle.dump(b,open(os.path.join(HERE,it['key']+'.pkl'),'wb'));im=render(b,R)
+        m=Model();it['f'](m);R=view(*it['view']);b=bake(m,np.array([0,0,-1.])@R,int(os.environ.get('S',2048)));P=b['P'];off=-(P.min(0)+P.max(0))/2;off[1]=-P[:,1].min();b['P']=P+off;b['R']=R;pickle.dump(b,open(os.path.join(HERE,it['key']+'.pkl'),'wb'));im=render(b,R,1080).reshape(360,3,360,3,3).mean((1,3))
         return i,im,f"{it['key']} v{len(P)} t{len(b['tri'])} size {np.ptp(P,axis=0).round(1)} {time.time()-t:.0f}s"
     except Exception as e: import traceback;return i,None,it['key']+traceback.format_exc()[-900:]
 if __name__=='__main__':

@@ -4,9 +4,9 @@ For SPT 5.0.x.
 
 | Folder | What it is |
 |---|---|
-| `BlackMarketReds` | Server mod 1.4.0: 55 red items with rarity tiers |
+| `BlackMarketReds` | Server mod 1.5.0: 70 red items with rarity tiers |
 | `HeartOfTheAbyss` | Server mod 1.1.1: the blue gem |
-| `model-tools` | Python scripts that create the 55 models, textures and game bundles |
+| `model-tools` | Python scripts that create the 70 models, textures and game bundles |
 
 ## Build a mod
 
@@ -44,9 +44,10 @@ python preview.py
 python bundle.py "D:\Spve\EscapeFromTarkov_Data\StreamingAssets\Windows\assets\content\items\barter\item_barter_valuable_egg\item_barter_valuable_egg.bundle"
 ```
 
-- `items.py`: the 55 designs
+- `items.py`: the 70 designs
 - `kit.py`: modelling, texture baking and preview rendering
-- `preview.py`: bakes the models and writes `sheet.png`. Add numbers (0 to 54) to do only some of them.
+- `preview.py`: bakes the models and writes `sheet.png`. Add numbers (0 to 69) to do only some of them.
+  It bakes 2048 textures, so all 70 take a while. Set `S=1024` for a quicker, softer bake.
 - `bundle.py`: turns the baked models into bundles, in the `bundles` folder. It only reads the game's
   Golden Egg bundle as a template and does not change it.
 - `u6.py`: makes UnityPy work with Unity 6000.5 files

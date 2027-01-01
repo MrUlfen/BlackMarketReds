@@ -110,11 +110,15 @@ def gemmat(c):
         nd=dr@N.T;t=np.where(nd>1e-9,(D-p@N.T)/np.where(nd>1e-9,nd,1),1e9);t=np.where(t<1e-7,np.where(nd>1e-6,1e-7,1e9),t);k=t.argmin(1);L=t.min(1);p=p+dr*L[:,None];T=T*np.exp(-ab*(L/sc*.55)[:,None]);n2=N[k];cc=(dr*n2).sum(1);s2=1.76**2*(1-cc*cc);ct=np.sqrt(np.clip(1-s2,0,1));F=np.where(s2>1,1,.075+.925*(1-ct)**5);ex=1.76*dr+(ct-1.76*cc)[:,None]*n2;out+=T*((1-F)*env(ex))[:,None]*tint;T=T*F[:,None];dr=dr-2*cc[:,None]*n2
     return np.clip(1-np.exp(-2.6*(out+.09*tint)),0,1)**(1/2.2),.9,.95
 def text(lines,size,W=512,H=256,font='DejaVuSans-Bold'):
+    W,H=W*3,H*3                                                  # drawn large so print stays crisp
     im=Image.new('L',(W,H));d=ImageDraw.Draw(im)
     import glob;f=(glob.glob(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)),font+'.ttf')) or glob.glob(f'/usr/share/fonts/**/{font}.ttf',recursive=True) or glob.glob('/usr/share/fonts/**/*Bold*.ttf',recursive=True))[0]
     for (x,y,t,s) in lines: d.text((x*W,y*H),t,255,ImageFont.truetype(f,int(s*H)),anchor='mm')
     return np.asarray(im)/255.
-def sample(img,x,y): H,W=img.shape;ok=(x>=0)&(x<1)&(y>=0)&(y<1);return np.where(ok,img[np.clip((y*H).astype(int),0,H-1),np.clip((x*W).astype(int),0,W-1)],0)
+def sample(img,x,y):
+    H,W=img.shape;ok=(x>=0)&(x<1)&(y>=0)&(y<1);X,Y=np.clip(x*W-.5,0,W-1.001),np.clip(y*H-.5,0,H-1.001);i,j=X.astype(int),Y.astype(int);a,b=X-i,Y-j;return np.where(ok,(img[j,i]*(1-a)+img[j,i+1]*a)*(1-b)+(img[j+1,i]*(1-a)+img[j+1,i+1]*a)*b,0)
+def frame(n):                                                    # smooth tangent frame, only singular straight down
+    x,y,z=n[...,0],np.maximum(n[...,1],-.9999),n[...,2];a=1/(1+y);T=norm(np.stack([1-x*x*a,-x,-x*z*a],-1));return T,-np.cross(n,T)
 def bake(m,eye,S=1024,aoK=20):
     F=m.parts
     def pack(k):
@@ -145,8 +149,8 @@ def bake(m,eye,S=1024,aoK=20):
     o=pos[k]+nr[k]*size*2e-3;n=nr[k];occ=np.zeros(len(o));g=np.random.default_rng(1)
     for _ in range(aoK): r=norm(norm(g.normal(size=o.shape))+n*1.001);occ+=rt.intersects_any(o,r)
     ao=np.ones((S,S));ao[k]=1-occ/aoK
-    from scipy.ndimage import gaussian_filter;w=gaussian_filter(k*1.,1.2);ao=np.where(k,gaussian_filter(ao*k,1.2)/np.maximum(w,1e-6),1)
-    D=np.zeros((S,S,4));G=np.zeros((S,S))
+    from scipy.ndimage import gaussian_filter;sg_=1.2*max(1,S/1024);w=gaussian_filter(k*1.,sg_);ao=np.where(k,gaussian_filter(ao*k,sg_)/np.maximum(w,1e-6),1)
+    D=np.zeros((S,S,4));G=np.zeros((S,S));HM=np.zeros((S,S));hasH=False
     for i,f in enumerate(F):
         q=pid==i
         if not q.any():continue
@@ -154,10 +158,23 @@ def bake(m,eye,S=1024,aoK=20):
         if f['gem']:
             t=f['tri'][0];a=f['Q'];nq=norm(np.cross(a[t[1]]-a[t[0]],a[t[2]]-a[t[0]]));nq=nq if nq@(a.mean(0)-0)>0 else -nq;c['NQ']=np.tile(f['gem']['N'][np.argmax(f['gem']['N']@nq)],(q.sum(),1));M=f['M'] if 'M' in f else None
             c['eyeQ']=norm(eye@f['Mx']) if 'Mx' in f else eye
-        col,gl,sp=f['mat'](c);col=np.asarray(col)*np.ones((q.sum(),3));sh=.35+.65*ao[q] if not f['gem'] else .7+.3*ao[q]
+        c.update(w=f['w'],h=f['h']);_r=f['mat'](c);col,gl,sp=_r[:3]
+        if len(_r)>3:HM[q]=_r[3];hasH=True
+        col=np.asarray(col)*np.ones((q.sum(),3));sh=.35+.65*ao[q] if not f['gem'] else .7+.3*ao[q]
         D[q,:3]=np.clip(col*sh[:,None],0,1);D[q,3]=gl;G[q]=sp*(.4+.6*ao[q])
+    NT=None
+    if hasH:                                                     # surface depth -> tangent normal map
+        def dif(a,ax):
+            f1,b1=np.roll(a,-1,ax),np.roll(a,1,ax);sf=np.roll(pid,-1,ax)==pid;sb=np.roll(pid,1,ax)==pid
+            if a.ndim==3:sf,sb=sf[...,None],sb[...,None]
+            return np.where(sf,f1-a,0)+np.where(sb,a-b1,0),sf*1.+sb*1.
+        hx,cx_=dif(HM,1);hy,cy_=dif(HM,0);px_,c1=dif(pos,1);py_,c2=dif(pos,0);hx/=np.maximum(cx_,1);hy/=np.maximum(cy_,1);px_/=np.maximum(c1,1);py_/=np.maximum(c2,1)
+        det=(nr*np.cross(px_,py_)).sum(-1);g_=(np.cross(py_,nr)*hx[...,None]+np.cross(nr,px_)*hy[...,None])*np.sign(det)[...,None]/np.maximum(np.abs(det),1e-12)[...,None];L=np.linalg.norm(g_,axis=-1,keepdims=True);g_=g_*np.minimum(1,1.1/np.maximum(L,1e-9));nn=norm(nr-np.where(k[...,None],g_,0))
+        T_,B_=frame(nr);NT=np.stack([(nn*T_).sum(-1),(nn*B_).sum(-1)],-1)
     ix=distance_transform_edt(~k,return_distances=False,return_indices=True);D=D[ix[0],ix[1]];G=G[ix[0],ix[1]]
-    return dict(P=VP,N=VN,uv=VU,tri=TR,D=D,G=np.clip(G,0,1))
+    o=dict(P=VP,N=VN,uv=VU,tri=TR,D=D,G=np.clip(G,0,1))
+    if hasH:o['NT']=NT[ix[0],ix[1]]
+    return o
 _a=Model.add
 def add(s,P,N,uv,tri,mat,w,h,M=None,t=(0,0,0),imp=1.,gem=None): _a(s,P,N,uv,tri,mat,w,h,M,t,imp,gem);s.parts[-1]['Mx']=np.eye(3) if M is None else M
 Model.add=add
@@ -171,6 +188,8 @@ def render(b,R,W=360,bg=(.24,.05,.05)):
         l0=((y[1]-y[2])*(X-x[2])+(x[2]-x[1])*(Y-y[2]))/d;l1=((y[2]-y[0])*(X-x[2])+(x[0]-x[2])*(Y-y[2]))/d;l2=1-l0-l1;Z=l0*q[0,2]+l1*q[1,2]+l2*q[2,2];m=(np.minimum(np.minimum(l0,l1),l2)>=-1e-4)&(Z<z[Y,X])
         if not m.any():continue
         L=np.stack([l0,l1,l2],-1)[m];nn=norm(L@n[t]);uv=L@b['uv'][t];i,j=np.clip((uv[:,1]*S).astype(int),0,S-1),np.clip((uv[:,0]*S).astype(int),0,S-1);D=b['D'][i,j];g=b['G'][i,j]
+        if 'NT' in b:
+            o_=nn@R;T_,B_=frame(o_);xy=b['NT'][i,j];nn=norm(T_*xy[:,:1]+B_*xy[:,1:]+o_*np.sqrt(np.clip(1-(xy**2).sum(1,keepdims=True),.01,1)))@R.T
         rf=2*nn*(nn@l)[:,None]-l;e=(.5+.5*(nn[:,1]-.4*nn[:,2]))*.25
         im[Y[m],X[m]]=D[:,:3]*(.5+.65*np.clip(nn@l,0,1))[:,None]+(g*(.45*np.clip(nn@h,0,1)**(8+90*D[:,3]**2)))[:,None]+(D[:,:3]*(e*g)[:,None]);z[Y[m],X[m]]=Z[m]
     return np.clip(im,0,1)

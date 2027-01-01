@@ -23,5 +23,10 @@
   // DOCUMENTS (10 items, all maps): folders, ledgers, bonds and so on, in drawers and safes
   // and at loose spots where intelligence folders can spawn.
   "documentContainerChancePercent": 0.5,
-  "documentLooseChancePercent": 5.0
+  "documentLooseChancePercent": 5.0,
+
+  // MEDICAL (15 items, all maps): in medical bags, cases and crates, and at loose spots where
+  // a LEDX, defibrillator, ophthalmoscope or similar can spawn.
+  "medicalContainerChancePercent": 0.5,
+  "medicalLooseChancePercent": 1.0
 }
